@@ -5,7 +5,7 @@
 //   the brush's opacity together;
 // - after a reload the brush uses the opacity the setting saved (the palette shows the setting);
 // - the palette's own close button closes it and turns the toggle off.
-// The opacity is a world setting: it is put back as it was found.
+// The opacity is a client setting (each GM's own, kept in the browser): it is put back as it was found.
 import { clickTool, fogControl, probe, probeScene, reload, sweep, until, viewScene } from "./lib.mjs";
 
 const p = probe("dev:palette", { watchdogMs: 240000 });

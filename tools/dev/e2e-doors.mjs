@@ -4,7 +4,8 @@
 // door between the left and the middle, a wall with none between the middle and the far right):
 // - with "Reveal Rooms When a Door Opens" off (the default), opening the door reveals nothing;
 // - with it on, opening the door reveals the left and middle rooms in one undoable event, and the far room
-//   stays fogged; closing the door reveals nothing more; Undo takes the reveal back.
+//   stays fogged; closing the door reveals nothing more; Undo takes the reveal back;
+// - a door opened while the Gamemaster is drawing is revealed once the drawing is done.
 import { CLEAR, FOG, fogState, maskAt, probe, probeScene, scaled, sweep, until, untilEvents } from "./lib.mjs";
 
 const p = probe("dev:doors", { watchdogMs: 240000 });
@@ -69,6 +70,21 @@ try {
 	s = await untilEvents(gm, 0);
 	m = await maskAt(gm, [L, M]);
 	p.check(s.pointer === 0 && m?.every((v) => v === FOG), "Undo takes the door's reveal back", { pointer: s.pointer, m });
+
+	// The Gamemaster is in the middle of drawing when the door opens: the reveal waits until they finish.
+	await gm.evaluate(() => {
+		canvas.simplefog.op = "box";
+	});
+	await setDoor(gm, true);
+	await gm.waitForTimeout(scaled(1500));
+	s = await fogState(gm);
+	p.check(s.events === 0, "a door opened while the Gamemaster is drawing reveals nothing yet", s.events);
+	await gm.evaluate(() => {
+		canvas.simplefog.op = false;
+	});
+	s = await untilEvents(gm, 1);
+	m = await maskAt(gm, [L, M]);
+	p.check(s.events === 1 && m?.every((v) => v === CLEAR), "and reveals its rooms once the drawing is done", { events: s.events, m });
 } catch(err) {
 	await p.threw(err);
 }

@@ -89,7 +89,7 @@ try {
 	await page.mouse.move(800, 500);
 	await page.keyboard.press("Control+z");
 	s = await untilEvents(page, 4);
-	p.check(s.pointer === 4 && s.events === 5, "Ctrl+Z moves the pointer back to four, keeping five events", s);
+	p.check(s.events === 4 && s.stored === 4, "Ctrl+Z takes the fifth event back: four in force, the fifth deleted", s);
 	m = await maskAt(page, [await P(0.2, 0.2)]);
 	p.check(m?.[0] === CLEAR, "after the undo the hidden box is revealed again", m);
 

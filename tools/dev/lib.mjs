@@ -19,9 +19,11 @@
 //   removes what a probe that died left behind.
 //
 // How Simple Fog keeps its fog, which the helpers below read:
-// - A Scene's fog is a history of brush operations in its flags (flags.simplefog.history, or
-//   flags.simplefog.levelHistory.<levelId> on a Scene with Levels): { events: [[op, ...], ...], pointer }.
-//   Each event is one stroke or shape; the pointer says how many events are applied (undo moves it back).
+// - A Scene's fog is a history of brush operations in its flags (flags.simplefog.levelHistory.<levelId>, or
+//   flags.simplefog.history on a canvas with no Level). Each event (a stroke, a shape, an API reveal) is one
+//   batch of operations under its own key in `batches`; Undo deletes the newest. Saves older than that keep
+//   theirs in an `events` array, with a `pointer` counting those in force. canvas.simplefog.activeHistory()
+//   reads both, oldest first: the helpers below count and read events through it.
 // - The layer replays that history into a mask texture the size of the canvas. White is fog, black is
 //   revealed; the fog colour sprite is masked by it. maskAt reads the mask's red channel at canvas points.
 
@@ -347,13 +349,13 @@ export async function sweep(page) {
  * Make this probe's own Scene (gridless by default, 2000 x 1500, no padding unless asked, players may observe
  * it), view it, and delete it when the probe ends. Never activated: a world's active Scene is not a probe's.
  */
-export async function probeScene(p, page, name, { grid = { type: 0 }, width = 2000, height = 1500, padding = 0 } = {}) {
-	const id = await page.evaluate(async ({ name, grid, width, height, padding }) => {
+export async function probeScene(p, page, name, { grid = { type: 0 }, width = 2000, height = 1500, padding = 0, flags = {} } = {}) {
+	const id = await page.evaluate(async ({ name, grid, width, height, padding, flags }) => {
 		const scene = await foundry.documents.Scene.create({
-			name, width, height, padding, grid, navigation: false, ownership: { default: 2 }
+			name, width, height, padding, grid, flags, navigation: false, ownership: { default: 2 }
 		});
 		return scene.id;
-	}, { name: `${PROBE_TAG} ${name}`, grid, width, height, padding });
+	}, { name: `${PROBE_TAG} ${name}`, grid, width, height, padding, flags });
 	p.cleanup(() => page.evaluate(async (id) => {
 		await game.scenes.get(id)?.delete();
 	}, id));
@@ -518,20 +520,23 @@ export const at = (page, fx, fy) => page.evaluate(({ fx, fy }) => {
 
 /**
  * What the layer and the Scene hold: the fog switched on (flag and layer), which history key is in use,
- * how many events are saved and applied, and the shape codes and fills of the newest event.
+ * how many events are in force (`events`, and `pointer` the same count) and how many are stored at all
+ * (`stored`: in force or undone but kept), how many the layer has drawn (`localPointer`), and the shape codes
+ * and fills of the newest event.
  */
 export const fogState = (page) => page.evaluate(() => {
 	const L = canvas.simplefog;
 	const key = L.getHistoryKey();
-	const history = canvas.scene.getFlag("simplefog", key);
-	const events = history?.events ?? [];
-	const last = events[(history?.pointer ?? events.length) - 1] ?? [];
+	const record = canvas.scene.getFlag("simplefog", key);
+	const batches = L.activeHistory();
+	const last = batches.at(-1)?.ops ?? [];
 	return {
 		flagVisible: canvas.scene.getFlag("simplefog", "visible") ?? null,
 		layerVisible: L.visible,
 		key,
-		events: events.length,
-		pointer: history?.pointer ?? null,
+		events: batches.length,
+		pointer: batches.length,
+		stored: (record?.events?.length ?? 0) + Object.keys(record?.batches ?? {}).length,
 		localPointer: L.pointer,
 		buffer: L.historyBuffer.length,
 		lastShapes: [...new Set(last.map((op) => op.shape))],
@@ -553,12 +558,14 @@ export const maskAt = (page, points) => page.evaluate((pts) => {
 	});
 }, points);
 
-/** Wait until the Scene's saved history has `n` events applied (pointer === n); returns the state. */
+/** Wait until the Scene's saved history has `n` events in force, all saved; returns the state. */
 export async function untilEvents(page, n, { timeout = 15000 } = {}) {
 	await until(page, (n) => {
 		const L = canvas.simplefog;
-		const h = canvas.scene.getFlag("simplefog", L.getHistoryKey());
-		return (h?.pointer ?? 0) === n && L.historyBuffer.length === 0 && !L.lock;
+		return L.activeHistory().length === n && L.historyBuffer.length === 0 && !L.lock;
 	}, n, { timeout });
 	return fogState(page);
 }
+
+/** The newest event's operations, as saved (none when the history is empty). */
+export const lastEventOps = (page) => page.evaluate(() => canvas.simplefog.activeHistory().at(-1)?.ops ?? []);

@@ -7,17 +7,13 @@
 //   are Foundry's own corners for the clicked hex (canvas.grid.getVertices), and reveals that hex up to
 //   near its corners and not the hexes beside it. The module computes hexes with its own library
 //   (libs/hexagons.js), so this is where the two can disagree.
-import { CLEAR, FOG, clickAt, dragThrough, fogControl, maskAt, probe, probeScene, sweep, untilEvents } from "./lib.mjs";
+import { CLEAR, FOG, clickAt, dragThrough, fogControl, lastEventOps, maskAt, probe, probeScene, sweep, untilEvents } from "./lib.mjs";
 
 const p = probe("dev:grid", { watchdogMs: 300000 });
 const SIZE = 100;
 
 /** The newest saved event's operations, as saved. */
-const lastOps = (page) => page.evaluate(() => {
-	const L = canvas.simplefog;
-	const h = canvas.scene.getFlag("simplefog", L.getHistoryKey());
-	return h?.events?.[(h.pointer ?? h.events.length) - 1] ?? [];
-});
+const lastOps = lastEventOps;
 
 try {
 	const page = await p.gmPage();
@@ -58,8 +54,10 @@ try {
 	p.check(m?.slice(3).every((x) => x === FOG), "the cells beside them stay fogged", m);
 
 	// Hex grids: one click, one hex.
-	for (const [type, label] of [[2, "pointy hex (type 2)"], [4, "flat hex (type 4)"]]) {
-		await probeScene(p, page, `hex ${type}`, { grid: { type, size: SIZE } });
+	// A legacy hex Scene (from before Foundry 10) has hexes core sizes differently: the tool must paint core's.
+	for (const [type, label, flags] of [[2, "pointy hex (type 2)"], [4, "flat hex (type 4)"],
+		[2, "legacy pointy hex (flags.core.legacyHex)", { core: { legacyHex: true } }]]) {
+		await probeScene(p, page, `hex ${type}${flags ? " legacy" : ""}`, { grid: { type, size: SIZE }, flags });
 		await fogControl(page, "grid");
 		const hex = await page.evaluate(() => {
 			const cell = { i: 5, j: 5 };

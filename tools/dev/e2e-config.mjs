@@ -7,8 +7,10 @@
 // - Reset in the Scene's window drops the Scene's values, and the fog is drawn with the defaults again;
 // - Save and Reset are one Scene update each: every update redraws the canvas on each other client.
 // - the Assistant GM opacity is a blank number field (the GM opacity), saved as a flag and blanked again.
+// - each Scene's window is its own (its id and title name the Scene; the cog brings an open one forward), its
+//   labels belong to its fields, and saving it while another Scene is viewed leaves the canvas on that Scene.
 // It never saves the world's window, so the world setting stays as it was.
-import { clickTool, fogControl, probe, probeScene, sweep, until } from "./lib.mjs";
+import { clickTool, fogControl, probe, probeScene, sweep, until, viewScene } from "./lib.mjs";
 
 const p = probe("dev:config", { watchdogMs: 240000 });
 
@@ -45,7 +47,7 @@ const setField = (page, selector, key, value) => page.evaluate(({ selector, key,
 try {
 	const page = await p.gmPage();
 	await sweep(page);
-	await probeScene(p, page, "config");
+	const sceneId = await probeScene(p, page, "config");
 	await fogControl(page);
 	const world = await page.evaluate(() => {
 		const c = game.settings.get("simplefog", "config");
@@ -54,9 +56,20 @@ try {
 	console.log(`  note  world defaults: ${JSON.stringify(world)}`);
 
 	// The Scene's window.
-	const SCENE = "#simplefog-scene-config";
+	const SCENE = `#simplefog-scene-config-${sceneId}`;
 	await clickTool(page, "sceneConfig");
 	await page.waitForSelector(SCENE, { timeout: 10000 });
+	const win = await page.evaluate((sel) => {
+		const el = document.querySelector(sel);
+		const app = foundry.applications.instances.get(sel.slice(1));
+		const labelled = [...el.querySelectorAll("label[for]")].filter((l) => el.querySelector(`[id="${l.htmlFor}"]`)).length;
+		return { title: app?.title ?? null, scene: canvas.scene.name, inputs: el.querySelectorAll("input[id], select[id]").length, labelled };
+	}, SCENE);
+	p.check(win.title?.endsWith(win.scene), "the Scene's fog window is its own, its title naming the Scene", win);
+	p.check(win.inputs > 0 && win.labelled > 0, "the window's labels belong to its fields (its fields have ids)", win);
+	await clickTool(page, "sceneConfig");
+	const windows = await page.evaluate(() => document.querySelectorAll("[id^=\"simplefog-scene-config\"]").length);
+	p.check(windows === 1, "the cog a second time brings the open window forward, not a second one", windows);
 	let v = await shown(page, SCENE);
 	p.check(Number(v?.gmColorAlpha) === world.gmColorAlpha, "the Scene's fog window opens on the world's GM alpha", { shown: v, world });
 	p.check(await setField(page, SCENE, "gmColorAlpha", 30) && await setField(page, SCENE, "playerColorTint", "#336699"), "the GM alpha and player tint fields can be edited");
@@ -78,9 +91,9 @@ try {
 	p.check(saves === 1, "saving the Scene's fog window is one Scene update", saves);
 
 	// The world's window must not show this Scene's override.
-	const WORLD = "#simplefog-scene-config";
+	const WORLD = "#simplefog-world-config";
 	await page.evaluate(() => {
-		for (const app of foundry.applications.instances.values()) if (app.id === "simplefog-scene-config") app.close({ animate: false });
+		for (const app of foundry.applications.instances.values()) if (app.id.startsWith("simplefog-")) app.close({ animate: false });
 	});
 	await page.waitForTimeout(500);
 	await page.evaluate(() => new (game.settings.menus.get("simplefog.config").type)().render({ force: true }));
@@ -88,7 +101,7 @@ try {
 	v = await shown(page, WORLD);
 	p.check(Number(v?.gmColorAlpha) === world.gmColorAlpha, "the world's defaults window shows the world's GM alpha, not this Scene's", { shown: v, world });
 	await page.evaluate(() => {
-		for (const app of foundry.applications.instances.values()) if (app.id === "simplefog-scene-config") app.close({ animate: false });
+		for (const app of foundry.applications.instances.values()) if (app.id.startsWith("simplefog-")) app.close({ animate: false });
 	});
 	await page.waitForTimeout(500);
 
@@ -134,6 +147,20 @@ try {
 	await page.locator(`${SCENE} button[type="submit"]`).first().click();
 	const blanked = await until(page, () => !("assistantColorAlpha" in (canvas.scene.flags.simplefog ?? {})), null, { timeout: 15000 });
 	p.check(Boolean(blanked), "saved blank, the Scene has no Assistant GM opacity of its own (not a stored null)");
+
+	// Saved while another Scene is viewed: the setting goes to the window's Scene, the canvas stays put.
+	await page.waitForTimeout(800);
+	await fogControl(page);
+	await clickTool(page, "sceneConfig");
+	await page.waitForSelector(SCENE, { timeout: 10000 });
+	const otherId = await probeScene(p, page, "config other");
+	await setField(page, SCENE, "gmColorAlpha", 45);
+	await page.locator(`${SCENE} button[type="submit"]`).first().click();
+	const savedThere = await until(page, (id) => game.scenes.get(id)?.flags.simplefog?.gmColorAlpha === 45, sceneId, { timeout: 15000 });
+	await page.waitForTimeout(1500);
+	const viewing = await page.evaluate(() => canvas.scene?.id);
+	p.check(Boolean(savedThere) && viewing === otherId, "saving a Scene's window while another is viewed saves to its Scene and leaves the canvas where it is", { savedThere, viewing, otherId, sceneId });
+	await viewScene(page, sceneId);
 } catch(err) {
 	await p.threw(err);
 }

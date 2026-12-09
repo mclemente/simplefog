@@ -8,15 +8,12 @@
 //   where the stroke began;
 // - a finger's box runs from where it came down to where it lifted;
 // - polygon vertices tapped in turn, closed by tapping the first again, make that polygon.
-import { CLEAR, FOG, at, fogControl, maskAt, probe, probeScene, sweep, tapAt, touchThrough, untilEvents } from "./lib.mjs";
+import { CLEAR, FOG, at, fogControl, lastEventOps, maskAt, probe, probeScene, sweep, tapAt, touchThrough, untilEvents } from "./lib.mjs";
 
 const p = probe("dev:touch", { watchdogMs: 300000 });
 
 /** The newest saved event's first operation. */
-const lastOp = (page) => page.evaluate(() => {
-	const h = canvas.scene.getFlag("simplefog", canvas.simplefog.getHistoryKey());
-	return h?.events?.[(h.pointer ?? h.events.length) - 1]?.[0] ?? null;
-});
+const lastOp = async (page) => (await lastEventOps(page))[0] ?? null;
 const near = (a, b) => Math.abs(a - b) <= 2;
 
 try {

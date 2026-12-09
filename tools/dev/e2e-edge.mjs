@@ -106,7 +106,7 @@ try {
 		const tex = canvas.simplefog?.maskTexture;
 		return tex && canvas.app.renderer.extract.pixels(tex, new PIXI.Rectangle(pt.x, pt.y, 1, 1))[0] === 0;
 	}, { x: r.x + 200, y: r.y + 550 }, { timeout: 20000 });
-	const saved = await pl.evaluate(() => canvas.scene.getFlag("simplefog", canvas.simplefog.getHistoryKey())?.events?.[0]?.[0]?.vertices ?? null);
+	const saved = await pl.evaluate(() => canvas.simplefog.activeHistory()[0]?.ops?.[0]?.vertices ?? null);
 	p.check(saved?.[0] === r.x - 200, "the reveal is saved as given, padding and all (only what is shown changes)", saved);
 
 	const line = await profile(pl, r.y + 550, r.x - 60, r.x + 60, 2);
