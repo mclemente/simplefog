@@ -8,12 +8,78 @@ takes that section as the release notes.
 
 ## Unreleased
 
+### Changed
+- **How a Scene's fog is saved.** Each change (a stroke, a shape, a reveal, a door) is saved on its
+  own, beside the others, instead of the Scene's whole fog history being rewritten every time. A
+  change now sends only itself to the other players however long the history grows, and two GMs
+  drawing at once keep both their changes. A brush stroke saves far fewer points (one every half
+  brush width), and a Scene's fog draws in batches when it loads. Fog saved by earlier versions shows
+  as before and Undo steps back through it.
+  **Going back** to 1.7.0 or the original module afterwards shows the newer reveals on Scenes changed
+  since the update as fog. The README says how to stop Foundry's Update from swapping in the original.
+- **Brush opacity is each GM's own**, kept in their browser, not one setting for the whole world: one
+  GM's Hide no longer changes another's brush, and an Assistant GM can use the slider. The palette,
+  the eraser button and the T key always agree with what the brush paints.
+- Force Snap snaps to the nearest grid vertex, as Foundry's own tools do (a hexagon's corners on hex
+  grids), at both corners of a box or ellipse.
+- The Reset dialog's default button is Cancel: Enter no longer resets the fog.
+- The scene fog window opens once per Scene, titled with the Scene's name; the world defaults window
+  is a window of its own.
+- The Simple Fog control sits after Foundry's own controls.
+- Keybinding names, the Reset dialog's buttons, the Save button and the control's tooltip can be
+  translated. The Spanish, Italian and Japanese files drop strings the module no longer uses.
+- The module ships its licence, and its manifest links the readme and changelog. The description no
+  longer promises token hiding, which the module no longer has.
+
 ### Fixed
 - A player's fog now always covers the Scene's padding, the margin around the map. A reveal that
   ran past the map's edge (a brush stroke, a box) uncovered Foundry's padding shade and the line it
   draws around the map, which on a paper map with white fog showed as a grey line with a soft
   shadow. Fog already revealed there is covered too; nothing needs repainting. The GM's view is
   unchanged.
+- Every canvas draw (changing Scene, saving a fog setting) left the old fog mask in GPU memory, so a
+  long session used more and more of it.
+- The Z-Index setting: a player who joined with no Scene in view had the fog under token bars, notes
+  and door icons all session, and a change to it was lost the next time the GM opened the layer.
+  The layer now follows the setting at once, everywhere.
+- On a Scene with Levels, painting on one level reloaded the canvas of every player on another level,
+  once per stroke.
+- A brush stroke released off the canvas (over the sidebar or the controls) kept painting when the
+  pointer came back. It now ends where it was released. Leaving the layer or the Scene mid-stroke
+  saves the stroke on the Scene it was drawn on.
+- Large Scenes could show no fog at all on tablets and older graphics cards (a small texture limit).
+- Fog saved before Foundry's Levels (Simple Fog 1.4 and earlier, on Foundry 13) showed as fog
+  everywhere on Foundry 14. It shows again, and moves to the level's own record at the next change.
+- A GM in the middle of a brush stroke while another GM (or a door) revealed something did not see
+  that reveal until the next canvas draw, and their next Undo took back the wrong change.
+- Reveal Rooms When a Door Opens skipped a door opened while the GM was drawing. It now waits until
+  the GM is done.
+- A double-click with the brush logged errors and lost the second dab; with the box or room tool it
+  left a preview on screen.
+- Saving the world fog defaults (colour, opacity, blur, overlay) showed nothing until a reload.
+- The scene fog window, saved after moving to another Scene, switched the canvas back to its own
+  Scene. It now saves to its Scene and redraws only when that Scene is in view and something changed.
+  The Reset dialog likewise acts only on the Scene it was opened on.
+- The palette closed at every canvas draw. It now stays open, closes when the fog is switched off,
+  and opens again when it is switched back on. Its button, left showing with the fog off, threw when
+  clicked; it now hides with the other tools.
+- Answering No to the eye's confirmation left its button showing the fog off.
+- A Scene duplicated or imported with its fog switched off came in with it switched on.
+- Switching the fog on a new Scene made every client redraw twice and saved a flag nothing read.
+- With Disable Game Canvas on, the brush slider, the world defaults, the Z-Index setting and the swap
+  key threw errors; so did selecting a token whose actor had been deleted.
+- Every fog change made every client recompute Foundry's lighting and vision, which the fog does not
+  use.
+- The grid tool painted hexagons too small on hex Scenes made before Foundry 10 (legacy hex).
+- Each switch to the layer left five hidden preview shapes behind until the next canvas draw.
+- Moving a palette slider saved and redrew twice; the scene fog window's labels were not tied to
+  their fields.
+
+### Docs
+- `docs/api.md` describes the door-open reveal setting, which a script revealing doors itself should
+  check, and what happens when two writers change the fog at once.
+- The README says why Foundry's Update could install the original module over this one, and how to
+  stop it; the bug report template and the build steps match what exists.
 
 ## 1.7.0
 

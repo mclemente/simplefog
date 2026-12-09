@@ -19,6 +19,20 @@ https://github.com/domfortunato/simplefog/releases/latest/download/module.json
 The module id is still `simplefog`, so the fork installs over the original Simple Fog and every
 scene keeps its fog and its settings.
 
+### Updating, and the original's listing
+
+Foundry's Update button follows the manifest a module was installed from, with one exception: it also
+looks the id up in Foundry's own package listing, where `simplefog` is the original's. If the listing
+ever holds a version above the one installed and above this fork's latest, Update installs the
+original's build over the fork. This fork's releases are numbered above the original's to keep that
+from happening (`npm run release` refuses a version that is not). On a world where it must never
+happen, lock the module in Setup (the padlock beside it under Add-on Modules): a locked package is
+not updated.
+
+After 1.7.0, a Scene's fog history is saved in a new form (each change under its own key, so a stroke
+saves only itself). Older saves are read as they are. Going back afterwards loses the newer changes:
+the original Simple Fog, or this fork up to 1.7.0, shows what was revealed after the update as fog.
+
 ## Feature Overview Video
 Encounter Library did a review of Simple Fog which explains how it works much better than I can, please check it out if you would like an idea how this module works.
 
@@ -62,7 +76,7 @@ for options, return values, examples, and the required in-app verification.
 ## Install all packages
 
 ```bash
-npm install
+npm ci
 ```
 ## npm build scripts
 
@@ -116,9 +130,8 @@ It bumps `src/module.json`, commits, and pushes an annotated tag `v1.6.0` carryi
 `module.zip`; the script starts that run with `gh` once the mirror has carried the tag. Never
 make a tag or a release on GitHub itself: the mirror deletes refs that exist only there.
 
-### NOTE:
-
-You don't need to build the `foundryconfig.json` file you can just copy the content of the `dist` folder on the module folder under `modules` of Foundry
+You don't need `foundryconfig.json` to try a build: copy the contents of `dist` into
+`Data/modules/simplefog` of a Foundry installation.
 
 ### build:watch
 
@@ -130,26 +143,10 @@ npm run-script build:watch
 
 ### clean
 
-`clean` will remove all contents in the dist folder (but keeps the link from build:install).
+`clean` will remove all contents in the dist folder.
 
 ```bash
 npm run-script clean
-```
-
-### prettier-format
-
-`prettier-format` launch the prettier plugin based on the configuration [here](./.prettierrc)
-
-```bash
-npm run-script prettier-format
-```
-
-### package
-
-`package` generates a zip file containing the contents of the dist folder generated previously with the `build` command. Useful for those who want to manually load the module or want to create their own release
-
-```bash
-npm run-script package
 ```
 
 ## Issues

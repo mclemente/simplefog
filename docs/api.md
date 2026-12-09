@@ -85,7 +85,21 @@ Queued requests are cancelled before writing if their context changes. A write a
 
 ## Consumer responsibilities
 
-The consuming module or macro owns door hooks, scene preferences, per-door exceptions, repeat-trigger handling, and choosing **one GM** to execute an operation. This API has no multi-GM write arbitration or player-to-GM socket delegation. It does not add automatic reveals, MATT tiles, hidden tokens, display policy, or audio behaviour.
+The consuming module or macro owns door hooks, scene preferences, per-door exceptions, repeat-trigger handling, and choosing **one GM** to execute an operation. This API has no player-to-GM socket delegation. It does not add MATT tiles, hidden tokens, display policy, or audio behaviour.
+
+### The door-open reveal setting
+
+Simple Fog has one automatic reveal of its own, off by default: the world setting **Reveal Rooms When a Door Opens** (`revealOnDoorOpen`). With it on, when a door on the Scene the active GM is viewing opens, that GM's client calls `revealDoorSides({ wall })` itself (default options), whoever opened the door. While that GM's fog layer is busy the call is retried until it is idle, for up to a minute, as long as the door stays open.
+
+A consumer with its own door hook should check the setting first, or each door is revealed twice (two history entries, two Undo presses):
+
+```js
+if (!game.settings.get("simplefog", "revealOnDoorOpen")) await fog.revealDoorSides({ wall });
+```
+
+### Concurrent writers
+
+Each history entry is saved under its own key, so two GMs (or a GM and an API call on another GM's client) saving at the same moment both keep their entries. Undo takes back the newest entry on the level, whoever made it.
 
 The API exposes reveal and apply operations for points, door sides and explicit areas. Existing UI controls remain the way to Undo or reset fog. Off-canvas scene editing is outside this API.
 
@@ -103,7 +117,7 @@ In an isolated V14 test scene with a GM and a player/Common Display client:
 - Verify both door polygons appear on the player display, and one Undo removes the entire operation. Reload both clients and confirm the saved result.
 - Trigger several calls quickly, try manual drawing, then reveal again. Confirm independent history entries.
 - Switch scene and native level with requests queued; confirm no reveal lands on the wrong scene or floor.
-- Recheck manual brush partial synchronisation, Undo followed by drawing, reset, and blank. These share the history writer.
+- Recheck a manual brush stroke, Undo followed by drawing, reset, and blank. These share the history writer.
 
 No live geometry or display-synchronisation result should be inferred from the automated checks alone.
 
