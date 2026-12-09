@@ -64,7 +64,8 @@ export default class SimplefogLayer extends MaskLayer {
 		ui.controls.render();
 	}
 
-	brushOpacity = percentToHex(0);
+	// Start from the saved opacity: the canvas builds its layers after the world's settings are loaded.
+	brushOpacity = percentToHex(game.settings.get("simplefog", "brushOpacity"));
 
 	/**
 	 * Sets if an operation is currently happening.
