@@ -22,11 +22,6 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 			ROUNDED_RECT: 2,
 			POLYGON: 3,
 		};
-
-		// Throttled partial sync state
-		this._partialSyncTimer = null;
-		this._partialSyncInterval = 150;
-		this._partialSyncActive = false;
 		this._activeLevelId = null;
 		this.settings = game.settings.get("simplefog", "config");
 	}

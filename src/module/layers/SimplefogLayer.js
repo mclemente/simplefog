@@ -602,8 +602,6 @@ export default class SimplefogLayer extends MaskLayer {
 			// Reset operation
 			this.op = false;
 			this.#brushPrev = null;
-			// Always stop partial sync
-			this._stopPartialSync();
 			// Wait for any in-progress partial sync to finish
 			while (this.lock) {
 				await new Promise((resolve) => setTimeout(resolve, 10));
@@ -712,47 +710,6 @@ export default class SimplefogLayer extends MaskLayer {
 			fill: this.brushOpacity,
 		});
 		this.boxPreview.visible = false;
-	}
-
-	// --- Throttled partial sync logic ---
-	_startPartialSync() {
-		if (this._partialSyncActive) return;
-		this._partialSyncActive = true;
-		const tick = async () => {
-			if (!this._partialSyncActive) return;
-			await this.commitHistoryPartial();
-			this._partialSyncTimer = setTimeout(tick, this._partialSyncInterval);
-		};
-		tick();
-	}
-
-	_stopPartialSync() {
-		this._partialSyncActive = false;
-		if (this._partialSyncTimer) {
-			clearTimeout(this._partialSyncTimer);
-			this._partialSyncTimer = null;
-		}
-	}
-
-	async commitHistoryPartial() {
-		if (this.historyBuffer.length === 0 || this.lock) return;
-		this.lock = true;
-		const historyKey = this.getHistoryKey();
-		let history = canvas.scene.getFlag("simplefog", historyKey);
-		if (!history) {
-			history = {
-				events: [],
-				pointer: 0,
-			};
-		}
-		// Truncate if pointer is behind (undo case)
-		history.events = history.events.slice(0, history.pointer);
-		// Push a shallow copy of the buffer (so final commit can still push the full buffer)
-		history.events.push([...this.historyBuffer]);
-		history.pointer = history.events.length;
-		// Do NOT unset the flag, just set it (partial update)
-		await canvas.scene.setFlag("simplefog", historyKey, history);
-		this.lock = false;
 	}
 
 	/*
