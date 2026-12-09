@@ -6,6 +6,7 @@
 // - the world's defaults window (Configure Settings) shows the world's values, not this Scene's;
 // - Reset in the Scene's window drops the Scene's values, and the fog is drawn with the defaults again;
 // - Save and Reset are one Scene update each: every update redraws the canvas on each other client.
+// - the Assistant GM opacity is a blank number field (the GM opacity), saved as a flag and blanked again.
 // It never saves the world's window, so the world setting stays as it was.
 import { clickTool, fogControl, probe, probeScene, sweep, until } from "./lib.mjs";
 
@@ -108,6 +109,31 @@ try {
 	p.check(resets === 1, "Reset in the Scene's fog window is one Scene update", resets);
 	const visible = await page.evaluate(() => canvas.scene.getFlag("simplefog", "visible"));
 	p.check(visible === true, "Reset leaves the fog switched on (it drops settings, not the Scene's state)", visible);
+
+	// The Assistant GM opacity (upstream issue #59): blank by default, meaning the GM opacity.
+	const assistantField = async () => {
+		await fogControl(page);
+		await clickTool(page, "sceneConfig");
+		await page.waitForSelector(SCENE, { timeout: 10000 });
+		return page.evaluate((sel) => {
+			const el = document.querySelector(sel)?.querySelector("[name$=\".assistantColorAlpha\"]");
+			return el ? { type: el.type, value: el.value, placeholder: el.getAttribute("placeholder") } : null;
+		}, SCENE);
+	};
+	let field = await assistantField();
+	p.check(field?.type === "number" && field.value === "" && Number(field.placeholder) === world.gmColorAlpha,
+		"the window's Assistant GM opacity is a blank number field with the GM opacity as its placeholder", field);
+	await setField(page, SCENE, "assistantColorAlpha", 25);
+	await page.locator(`${SCENE} button[type="submit"]`).first().click();
+	const stored = await until(page, () => canvas.scene.flags.simplefog?.assistantColorAlpha === 25, null, { timeout: 15000 });
+	p.check(Boolean(stored), "saving 25 stores it as this Scene's Assistant GM opacity");
+	await page.waitForTimeout(800);
+	field = await assistantField();
+	p.check(field?.value === "25", "the window shows the Scene's Assistant GM opacity when it opens again", field);
+	await setField(page, SCENE, "assistantColorAlpha", "");
+	await page.locator(`${SCENE} button[type="submit"]`).first().click();
+	const blanked = await until(page, () => !("assistantColorAlpha" in (canvas.scene.flags.simplefog ?? {})), null, { timeout: 15000 });
+	p.check(Boolean(blanked), "saved blank, the Scene has no Assistant GM opacity of its own (not a stored null)");
 } catch(err) {
 	await p.threw(err);
 }

@@ -7,7 +7,7 @@ export default class FogColorLayer extends PIXI.Sprite {
 		this.y = y;
 		this.zIndex = 5000;
 
-		this.alpha = game.user.isGM ? canvas.simplefog.getSetting("gmColorAlpha") / 100 : 1;
+		this.alpha = canvas.simplefog.fogColorAlpha();
 		this.tint = game.user.isGM ? canvas.simplefog.getSetting("gmColorTint") : canvas.simplefog.getSetting("playerColorTint");
 
 		this.mask = canvas.simplefog.maskSprite;

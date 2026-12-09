@@ -41,6 +41,8 @@
 		"gmFogSettings": "Fog Settings",
 		"gmColorTint": "GM Background Color",
 		"gmColorAlpha": "GM Background Opacity",
+		"assistantColorAlpha": "Assistant GM Background Opacity",
+		"assistantColorAlphaHint": "How opaque the fog is for Assistant GMs, 0 to 100. Leave it blank to use the GM Background Opacity.",
 		"playerColorTint": "Player Background Color",
 
 		"fogImageOverlaySettings": "Overlay Image",

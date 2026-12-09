@@ -42,6 +42,18 @@ export function registerSettings() {
 				integer: true,
 				label: "SIMPLEFOG.gmColorAlpha"
 			}),
+			// Blank (null): an Assistant GM sees the fog at the GM opacity, as before this setting existed.
+			assistantColorAlpha: new NumberField({
+				required: false,
+				nullable: true,
+				initial: null,
+				min: 0,
+				max: 100,
+				step: 1,
+				integer: true,
+				label: "SIMPLEFOG.assistantColorAlpha",
+				hint: "SIMPLEFOG.assistantColorAlphaHint"
+			}),
 			gmColorTint: new ColorField({ required: true, nullable: false, initial: "#000000", label: "SIMPLEFOG.gmColorTint" }),
 			playerColorTint: new ColorField({ required: true, nullable: false, initial: "#000000", label: "SIMPLEFOG.playerColorTint" }),
 			fogImageOverlayFilePath: new FilePathField({
@@ -143,7 +155,7 @@ export function controlToken(token, active) {
 			canvas.simplefog.fogColorLayer.tint = canvas.simplefog.getSetting("playerColorTint");
 			canvas.simplefog.fogImageOverlayLayer.alpha = canvas.simplefog.getSetting("fogImageOverlayPlayerAlpha") / 100;
 		} else {
-			canvas.simplefog.fogColorLayer.alpha = canvas.simplefog.getSetting("gmColorAlpha") / 100;
+			canvas.simplefog.fogColorLayer.alpha = canvas.simplefog.fogColorAlpha();
 			canvas.simplefog.fogColorLayer.tint = canvas.simplefog.getSetting("gmColorTint");
 			canvas.simplefog.fogImageOverlayLayer.alpha = canvas.simplefog.getSetting("fogImageOverlayGMAlpha") / 100;
 		}

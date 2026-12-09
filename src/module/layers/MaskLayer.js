@@ -92,6 +92,19 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		return canvas.scene.getFlag("simplefog", name) ?? this.settings[name];
 	}
 
+	/**
+	 * How opaque the fog colour is drawn for a user: fully for a player; at the GM opacity for a Gamemaster;
+	 * for an Assistant GM, at the Assistant GM opacity when one is set, else at the GM opacity.
+	 * (User#isGM is true for both: it is hasRole(ASSISTANT).)
+	 * @param {User} [user]
+	 * @returns {number}  0 to 1
+	 */
+	fogColorAlpha(user = game.user) {
+		if (!user.isGM) return 1;
+		const assistant = user.role === CONST.USER_ROLES.ASSISTANT ? this.getSetting("assistantColorAlpha") : null;
+		return (Number.isFinite(assistant) ? assistant : this.getSetting("gmColorAlpha")) / 100;
+	}
+
 	async setSetting(name, value) {
 		return await canvas.scene.setFlag("simplefog", name, value);
 	}

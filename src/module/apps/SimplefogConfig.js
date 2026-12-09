@@ -54,6 +54,7 @@ export default class SimplefogConfig extends HandlebarsApplicationMixin(Applicat
 		return {
 			fields: game.settings.settings.get("simplefog.config").type.fields,
 			gmColorAlpha: Math.round(get("gmColorAlpha")),
+			assistantColorAlpha: Number.isFinite(get("assistantColorAlpha")) ? Math.round(get("assistantColorAlpha")) : null,
 			gmColorTint: hexToWeb(get("gmColorTint")),
 			playerColorTint: hexToWeb(get("playerColorTint")),
 			blurEnable: get("blurEnable"),
@@ -91,6 +92,11 @@ export default class SimplefogConfig extends HandlebarsApplicationMixin(Applicat
 			const saved = this.scene.flags.simplefog ?? {};
 			const flags = {};
 			for (const [key, val] of Object.entries(settings)) {
+				// A blank (the Assistant GM opacity) is no override: the world's value applies.
+				if (val === null) {
+					if (key in saved) flags[key] = _del;
+					continue;
+				}
 				const isEqualToDefault = defaultSettings[key] === val || defaultSettings[key]?.css === val;
 				if (!isEqualToDefault) flags[key] = val;
 				else if (key in saved) flags[key] = _del;
