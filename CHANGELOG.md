@@ -6,9 +6,9 @@ so it installs over the original and every scene keeps its fog. Its releases are
 When a release is cut, its `## Unreleased` heading becomes `## X.Y.Z`: `npm run release X.Y.Z`
 takes that section as the release notes.
 
-## Unreleased
+## 1.6.0
 
-Changes since Simple Fog 1.5.10.
+The fork's first release. Changes since Simple Fog 1.5.10.
 
 ### Fixed
 - Undo (Ctrl+Z) moved the history back but left the fog as it was: the mask now follows.
