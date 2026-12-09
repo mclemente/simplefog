@@ -13,22 +13,22 @@ Changes since 1.6.0: upstream's five open issues, each fixed, added or measured.
 ### Added
 - **Fade Fog Changes (ms)**, a module setting, 0 (off) by default: fog a GM reveals or hides fades
   in over that time on everyone else's screen. The GM making the change sees it at once.
-  Upstream issue #16.
+  Upstream issue mclemente/simplefog#16.
 - **Reveal Rooms When a Door Opens**, a module setting, off by default: when a door opens on the
   Scene the active GM is viewing, the room on each side of it is revealed, as the Room Tool would
-  reveal it. One step for Undo. For play without tokens. Upstream issue #30.
+  reveal it. One step for Undo. For play without tokens. Upstream issue mclemente/simplefog#30.
 - **Assistant GM Background Opacity** in the fog configuration (world defaults and each Scene's):
   how opaque the fog is for Assistant GMs. Left blank, they keep the GM opacity, as before.
-  Upstream issue #59.
+  Upstream issue mclemente/simplefog#59.
 
 ### Fixed
 - Drawing on a touch screen (Chrome on Android, large touch tables): a tap landed where the last
   touch ended, strokes streaked from there, and boxes and polygons started there. Every tool now
-  draws where the finger is. Upstream issue #17.
+  draws where the finger is. Upstream issue mclemente/simplefog#17.
 - Holding the snap key on a gridless Scene made the box, ellipse and polygon tools throw.
 
 ### Checked
-- Upstream issue #27, "Module darkens the map": measured on screen, revealed fog looks exactly as
+- Upstream issue mclemente/simplefog#27, "Module darkens the map": measured on screen, revealed fog looks exactly as
   the map does with Simple Fog switched off, for GMs and players alike. What darkens a GM's map is
   the GM opacity over fog not yet revealed (a new Scene starts fogged everywhere). The GM opacity
   setting now says so.
