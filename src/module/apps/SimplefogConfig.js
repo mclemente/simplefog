@@ -47,16 +47,20 @@ export default class SimplefogConfig extends HandlebarsApplicationMixin(Applicat
 	 * @return {Object}   The data provided to the template when rendering the form
 	 */
 	async _prepareContext() {
+		// The world's window shows the world's defaults; a Scene's shows its own values over them.
+		// (canvas.simplefog.getSetting reads the viewed Scene first, which the world's window must not.)
+		const world = game.settings.get("simplefog", "config");
+		const get = (key) => (this.scene ? this.scene.getFlag("simplefog", key) : undefined) ?? world[key];
 		return {
 			fields: game.settings.settings.get("simplefog.config").type.fields,
-			gmColorAlpha: Math.round(canvas.simplefog.getSetting("gmColorAlpha")),
-			gmColorTint: hexToWeb(canvas.simplefog.getSetting("gmColorTint")),
-			playerColorTint: hexToWeb(canvas.simplefog.getSetting("playerColorTint")),
-			blurEnable: canvas.simplefog.getSetting("blurEnable"),
-			fogImageOverlayFilePath: canvas.simplefog.getSetting("fogImageOverlayFilePath"),
-			fogImageOverlayGMAlpha: Math.round(canvas.simplefog.getSetting("fogImageOverlayGMAlpha")),
-			fogImageOverlayPlayerAlpha: Math.round(canvas.simplefog.getSetting("fogImageOverlayPlayerAlpha")),
-			fogImageOverlayZIndex: canvas.simplefog.getSetting("fogImageOverlayZIndex"),
+			gmColorAlpha: Math.round(get("gmColorAlpha")),
+			gmColorTint: hexToWeb(get("gmColorTint")),
+			playerColorTint: hexToWeb(get("playerColorTint")),
+			blurEnable: get("blurEnable"),
+			fogImageOverlayFilePath: get("fogImageOverlayFilePath"),
+			fogImageOverlayGMAlpha: Math.round(get("fogImageOverlayGMAlpha")),
+			fogImageOverlayPlayerAlpha: Math.round(get("fogImageOverlayPlayerAlpha")),
+			fogImageOverlayZIndex: get("fogImageOverlayZIndex"),
 			buttons: [
 				{
 					type: "submit",
