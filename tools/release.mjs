@@ -9,7 +9,8 @@
  *   1. validates the version (X.Y.Z, no leading "v"; the tag is vX.Y.Z)
  *   2. refuses unless you are on `master`: work happens on `dev` and reaches `master` by merge
  *   3. refuses if tracked files have uncommitted changes, or the tag exists here or on origin
- *   4. refuses a version that is not above every release made so far
+ *   4. refuses a version that is not above every release made so far, and above the original
+ *      Simple Fog's latest (its plain X.Y.Z tags on the `upstream` remote)
  *   5. reads the release notes from CHANGELOG.md, the `## X.Y.Z` section, and refuses
  *      without them, so a release never goes out with an empty body
  *   6. prints the commits since the last tag and the notes
@@ -114,6 +115,26 @@ const released = capture("git for-each-ref refs/tags \"--format=%(objecttype) %(
 	.map(([, name]) => name.slice(1));
 const top = released.reduce((m, v) => (!m || newer(v, m) ? v : m), null);
 if (top && !newer(version, top)) die(`${version} is not above the latest release, ${top}. Pick a higher version.`);
+
+// 4b. Above the original Simple Fog's latest too. Foundry's Update also looks the id up in the website's
+//     package listing, where `simplefog` is the original's: a listed version above both the installed one and
+//     this fork's latest is installed over the fork. The original lists its releases, its plain X.Y.Z tags.
+let upstreamRefs;
+try {
+	upstreamRefs = capture("git ls-remote --tags --refs upstream");
+} catch(err) {
+	die(`Could not read the original Simple Fog's tags from the upstream remote (${err.message.trim()}).\n`
+		+ "Add it and try again:\n    git remote add upstream https://github.com/mclemente/simplefog.git");
+}
+const upstreamTop = upstreamRefs.split(/\r?\n/)
+	.map((l) => l.split("refs/tags/")[1])
+	.filter((name) => /^\d+\.\d+\.\d+$/.test(name ?? ""))
+	.reduce((m, v) => (!m || newer(v, m) ? v : m), null);
+if (upstreamTop && !newer(version, upstreamTop)) {
+	die(`${version} is not above the original Simple Fog's latest, ${upstreamTop}: Foundry's Update would offer the `
+		+ "original's build over this fork. Pick a higher version.");
+}
+console.log(`The original Simple Fog's latest: ${upstreamTop ?? "(none found)"}; this release: ${version}.`);
 
 // 5. The notes: CHANGELOG.md's section for this version, tracked and not empty.
 const changelogPath = path.join(ROOT, "CHANGELOG.md");

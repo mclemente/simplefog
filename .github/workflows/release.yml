@@ -86,6 +86,7 @@ jobs:
             const fs = require("node:fs");
             const m = JSON.parse(fs.readFileSync("dist/module.json", "utf8"));
             const paths = [...(m.esmodules ?? []), ...(m.scripts ?? []), ...(m.styles ?? []), ...(m.languages ?? []).map(l => l.path)];
+            if (m.license && !/^https?:/.test(m.license)) paths.push(m.license);
             const missing = paths.filter(p => !fs.existsSync(`dist/${p}`));
             if (missing.length) { console.error(`::error::missing from dist/: ${missing.join(", ")}`); process.exit(1); }
             console.log(`dist/ has all ${paths.length} files module.json names`);

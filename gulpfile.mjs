@@ -22,6 +22,8 @@ const stylesDirectory = `${sourceDirectory}/styles`;
 const stylesExtension = "css";
 const sourceFileExtension = "js";
 const staticFiles = ["lang", "templates", "module.json"];
+// From the repository's root: the MIT licence must travel with every copy of the code
+const rootFiles = ["LICENSE"];
 
 /** ******************/
 /*      BUILD       */
@@ -60,6 +62,7 @@ async function copyFiles() {
 			await fs.copy(`${sourceDirectory}/${file}`, `${distDirectory}/${file}`);
 		}
 	}
+	for (const file of rootFiles) await fs.copy(file, `${distDirectory}/${file}`);
 }
 
 /**
