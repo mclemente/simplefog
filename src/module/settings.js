@@ -40,7 +40,8 @@ export function registerSettings() {
 				max: 100,
 				step: 1,
 				integer: true,
-				label: "SIMPLEFOG.gmColorAlpha"
+				label: "SIMPLEFOG.gmColorAlpha",
+				hint: "SIMPLEFOG.gmColorAlphaHint"
 			}),
 			// Blank (null): an Assistant GM sees the fog at the GM opacity, as before this setting existed.
 			assistantColorAlpha: new NumberField({

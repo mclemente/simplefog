@@ -29,7 +29,6 @@ Encounter Library did a review of Simple Fog which explains how it works much be
 - Simple Fog implements a manual fog of war layer above the core vision layer
   - Enable and disable the Simple Fog layer at any time, per scene
   - This allows you to use both Simple Fog AND the core vision for line of sight, or alternatively use only one or the other, on a scene by scene basis
-- Tokens can be automatically hidden and revealed when underneath Simple Fog with a configurable opacity threshold
 - Implements a history system so you can easily undo your actions
 - Various drawing tools for drawing and erasing fog of war manually
   - Brush tool
@@ -44,6 +43,12 @@ Encounter Library did a review of Simple Fog which explains how it works much be
     - Reveals walled rooms. Hold the SHIFT key to take doors into account.
     - This feature doesn't detect an actual "room", it is limited by sight, so it won't reveal fog over corners.
 - Add an image to the Simple Fog layer which overlays the selected tint for both GMs and Players.
+- Separate fog opacities for the GM and for Assistant GMs (the Assistant GM's, left blank, is the GM's).
+- Works on touch screens: every tool draws where the finger is.
+- Optional, in the module settings:
+  - **Fade Fog Changes**: fog a GM reveals or hides fades in on everyone else's screen.
+  - **Reveal Rooms When a Door Opens**: opening a door reveals the room on each side of it, for play
+    without tokens.
 
 ## Fog API
 
