@@ -1,151 +1,143 @@
-# SPDX-FileCopyrightText: 2022 Johannes Loher
-#
-# SPDX-License-Identifier: MIT
-
 name: Release
 
 on:
-  release:
-    types: [published]
+  # A version tag (vX.Y.Z) builds and publishes the release with module.json + module.zip.
+  # The tag is made on the Gitea side by `npm run release X.Y.Z` and reaches GitHub through the
+  # push mirror, which would delete a tag made on GitHub itself. So there is deliberately no
+  # `release: [published]` trigger: a release made in GitHub's UI makes a GitHub-only tag, and
+  # building it would only hide that the next mirror sync is about to prune it.
+  # The `v` keeps the fork's tags apart from upstream's, which are plain X.Y.Z.
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+  # Rebuild and re-attach the assets of an existing tag, from the Actions tab. `npm run release`
+  # also starts this, since GitHub starts no run for a tag the push mirror carries over.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag to (re)build, e.g. v1.6.0"
+        required: true
 
-env:
-  package_type: module
-  node_version: 24
+permissions:
+  contents: write
 
 jobs:
-  lint:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v6
-
-      - name: Install node
-        uses: actions/setup-node@v6
-        with:
-          node-version: ${{ env.node_version }}
-
-      - name: Cache Node.js modules
-        uses: actions/cache@v5
-        with:
-          path: .npm
-          key: ${{ runner.OS }}-node-${{ hashFiles('**/package-lock.json') }}
-          restore-keys: |
-            ${{ runner.OS }}-node-
-            ${{ runner.OS }}-
-
-      - name: Install dependencies
-        run: npm ci --cache .npm --prefer-offline
-
-      - name: Lint
-        run: npm run lint
-
   build:
     runs-on: ubuntu-latest
+    env:
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v6
-
-      - name: Install node
-        uses: actions/setup-node@v6
+      # The tag's own commit on both triggers, with history, so the annotated tag's body is readable.
+      - uses: actions/checkout@v7
         with:
-          node-version: ${{ env.node_version }}
+          ref: ${{ inputs.tag || github.ref }}
+          fetch-depth: 0
 
-      - name: Cache Node.js modules
-        uses: actions/cache@v5
+      - name: Fetch the tag object (checkout can leave an annotated tag lightweight)
+        run: git fetch --force origin "refs/tags/$RELEASE_TAG:refs/tags/$RELEASE_TAG"
+
+      - uses: actions/setup-node@v7
         with:
-          path: .npm
-          key: ${{ runner.OS }}-node-${{ hashFiles('**/package-lock.json') }}
-          restore-keys: |
-            ${{ runner.OS }}-node-
-            ${{ runner.OS }}-
+          node-version: "24"
 
-      - name: Install dependencies
-        run: npm ci --cache .npm --prefer-offline
-
-      - name: Extract tag version number
-        id: get_version
-        uses: battila7/get-version-action@v2
-
-      - name: Substitute Manifest and Download Links For Versioned Ones
-        id: sub_manifest_link_version
-        uses: microsoft/variable-substitution@v1
-        with:
-          files: "src/${{ env.package_type }}.json"
+      # A manual run refreshes a release that exists, or publishes the highest version tag when it has
+      # no release yet (how `npm run release` publishes). Any other tag without a release is refused,
+      # so a manual run never publishes an old version or takes "latest" from a newer one.
+      - name: On a manual run, the release exists or this is the highest tag
+        if: github.event_name == 'workflow_dispatch'
         env:
-          version: ${{ steps.get_version.outputs.version-without-v }}
-          url: https://github.com/${{ github.repository }}
-          manifest: https://github.com/${{ github.repository }}/releases/latest/download/${{ env.package_type }}.json
-          download: https://github.com/${{ github.repository }}/releases/download/${{ github.event.release.tag_name }}/${{ env.package_type }}.zip
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view "$RELEASE_TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            echo "release $RELEASE_TAG exists: rebuilding its files"
+            exit 0
+          fi
+          highest=$(git tag -l 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
+          if [ "$RELEASE_TAG" != "$highest" ]; then
+            echo "::error::no release exists for $RELEASE_TAG, and it is not the highest tag ($highest); cut new releases with npm run release"
+            exit 1
+          fi
+          echo "no release yet for $RELEASE_TAG, the highest tag: publishing it"
 
-      - name: Build
-        run: npm run build
+      # Only the highest version tag is latest, never an older one (GitHub would otherwise make the
+      # newest-created release latest), and "latest" is what the install manifest URL follows.
+      - name: Whether this release becomes latest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          released=$(gh release list --repo "${{ github.repository }}" --limit 200 --json tagName --jq '.[].tagName')
+          highest=$(printf '%s\n' $released "$RELEASE_TAG" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
+          if [ "$RELEASE_TAG" = "$highest" ]; then
+            echo "MAKE_LATEST=true" >> "$GITHUB_ENV"
+          else
+            echo "MAKE_LATEST=false" >> "$GITHUB_ENV"
+          fi
+          echo "highest tag: $highest; this run: $RELEASE_TAG (${{ github.event_name }})"
 
-      - name: Archive production artifacts
-        uses: actions/upload-artifact@v7
-        with:
-          name: dist
-          path: dist
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
 
-  publish:
-    needs:
-      - lint
-      - build
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v6
+      # Every file the manifest names must be in the build, or the release would install broken.
+      - name: Check the build has every file module.json names
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const m = JSON.parse(fs.readFileSync("dist/module.json", "utf8"));
+            const paths = [...(m.esmodules ?? []), ...(m.scripts ?? []), ...(m.styles ?? []), ...(m.languages ?? []).map(l => l.path)];
+            const missing = paths.filter(p => !fs.existsSync(`dist/${p}`));
+            if (missing.length) { console.error(`::error::missing from dist/: ${missing.join(", ")}`); process.exit(1); }
+            console.log(`dist/ has all ${paths.length} files module.json names`);
+          '
 
-      - name: Download production artifacts for publication
-        uses: actions/download-artifact@v8
-        with:
-          name: dist
-          path: dist
+      - name: Versioned manifest in the build
+        env:
+          REPO: ${{ github.repository }}
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const tag = process.env.RELEASE_TAG, version = tag.replace(/^v/, "");
+            const m = JSON.parse(fs.readFileSync("dist/module.json", "utf8"));
+            if (m.id !== "simplefog") {
+              console.error(`::error::module.json id is ${m.id}; it must stay simplefog, or installed scenes lose their fog`);
+              process.exit(1);
+            }
+            if (m.version !== version) {
+              console.error(`::error::module.json says ${m.version} but the tag is ${tag}; release with npm run release`);
+              process.exit(1);
+            }
+            m.url = `https://github.com/${process.env.REPO}`;
+            m.manifest = `https://github.com/${process.env.REPO}/releases/latest/download/module.json`;
+            m.download = `https://github.com/${process.env.REPO}/releases/download/${tag}/module.zip`;
+            fs.writeFileSync("dist/module.json", JSON.stringify(m, null, "\t") + "\n");
+            console.log(`module.json: version ${m.version}, download ${m.download}`);
+          '
+          cp dist/module.json ./module.json
 
-      - name: Create zip file
-        working-directory: ./dist
-        run: zip -r ../${{ env.package_type }}.zip .
+      - name: Zip the build
+        run: cd dist && zip -r ../module.zip . && cd .. && unzip -l module.zip | tail -1
 
-      - name: Create release
-        id: create_version_release
+      - name: Read the release notes from the tag
+        run: |
+          git tag -l --format='%(contents:body)' "$RELEASE_TAG" > release-notes.md
+          if grep -q '[^[:space:]]' release-notes.md; then
+            echo "release notes: $(wc -l < release-notes.md) lines from tag $RELEASE_TAG"
+          else
+            echo "::warning::tag $RELEASE_TAG carries no notes"
+          fi
+
+      - name: Publish the release with its files
         uses: ncipollo/release-action@v1
         with:
           allowUpdates: true
-          name: ${{ github.event.release.name }}
+          omitNameDuringUpdate: true
+          bodyFile: release-notes.md
+          # A rebuild keeps the release's notes; a re-pushed tag (a redo) brings corrected ones.
+          omitBodyDuringUpdate: ${{ github.event_name == 'workflow_dispatch' }}
+          makeLatest: ${{ env.MAKE_LATEST }}
+          draft: false
+          prerelease: false
           token: ${{ secrets.GITHUB_TOKEN }}
-          artifacts: "./dist/${{ env.package_type }}.json, ./${{ env.package_type }}.zip"
-          tag: ${{ github.event.release.tag_name }}
-          body: ${{ github.event.release.body }}
-
-      - name: Get Module ID
-        id: moduleID
-        uses: notiz-dev/github-action-json-property@release
-        with:
-          path: "./dist/${{ env.package_type }}.json"
-          prop_path: "id"
-
-      - name: Get mininum
-        id: minimum
-        uses: notiz-dev/github-action-json-property@release
-        with:
-          path: "./dist/${{ env.package_type }}.json"
-          prop_path: "compatibility.minimum"
-
-      - name: Get verified
-        id: verified
-        uses: notiz-dev/github-action-json-property@release
-        with:
-          path: "./dist/${{ env.package_type }}.json"
-          prop_path: "compatibility.verified"
-
-      - name: Extract tag version number
-        id: get_version
-        uses: battila7/get-version-action@v2
-
-      - name: Foundry Release API
-        uses: fjogeleit/http-request-action@v1
-        with:
-          url: "https://api.foundryvtt.com/_api/packages/release_version"
-          method: "POST"
-          customHeaders: '{"Content-Type": "application/json", "Authorization" : "${{ secrets.FOUNDRY_KEY }}"}'
-          data: '{"id": "${{ steps.moduleID.outputs.prop }}", "release": {"version": "${{ steps.get_version.outputs.version-without-v }}", "manifest": "https://github.com/${{ github.repository }}/releases/download/${{ github.event.release.tag_name }}/${{ env.package_type }}.json", "notes": "https://github.com/${{ github.repository }}/releases/tag/${{ github.event.release.tag_name }}/", "compatibility" : {"minimum": "${{ steps.minimum.outputs.prop }}", "verified": "${{ steps.verified.outputs.prop }}"}}}'
-          preventFailureOnNoResponse: true
+          artifacts: "./module.json, ./module.zip"
+          tag: ${{ env.RELEASE_TAG }}

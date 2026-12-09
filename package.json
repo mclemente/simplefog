@@ -8,6 +8,7 @@
     "clean:link": "gulp link --clean",
     "lint": "eslint --ext .js,.cjs,.mjs .",
     "lint:fix": "eslint --ext .js,.cjs,.mjs --fix .",
+    "release": "node tools/release.mjs",
     "postinstall": "husky install",
     "dev:setup": "node tools/dev/e2e-setup.mjs",
     "dev:draw": "node tools/dev/e2e-draw.mjs",
