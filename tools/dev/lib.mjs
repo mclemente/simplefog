@@ -344,16 +344,16 @@ export async function sweep(page) {
 }
 
 /**
- * Make this probe's own Scene (gridless by default, 2000 x 1500, no padding, players may observe it),
- * view it, and delete it when the probe ends. Never activated: a world's active Scene is not a probe's.
+ * Make this probe's own Scene (gridless by default, 2000 x 1500, no padding unless asked, players may observe
+ * it), view it, and delete it when the probe ends. Never activated: a world's active Scene is not a probe's.
  */
-export async function probeScene(p, page, name, { grid = { type: 0 }, width = 2000, height = 1500 } = {}) {
-	const id = await page.evaluate(async ({ name, grid, width, height }) => {
+export async function probeScene(p, page, name, { grid = { type: 0 }, width = 2000, height = 1500, padding = 0 } = {}) {
+	const id = await page.evaluate(async ({ name, grid, width, height, padding }) => {
 		const scene = await foundry.documents.Scene.create({
-			name, width, height, padding: 0, grid, navigation: false, ownership: { default: 2 }
+			name, width, height, padding, grid, navigation: false, ownership: { default: 2 }
 		});
 		return scene.id;
-	}, { name: `${PROBE_TAG} ${name}`, grid, width, height });
+	}, { name: `${PROBE_TAG} ${name}`, grid, width, height, padding });
 	p.cleanup(() => page.evaluate(async (id) => {
 		await game.scenes.get(id)?.delete();
 	}, id));
