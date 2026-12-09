@@ -8,7 +8,7 @@ Hooks.once("init", async () => {
 	CONFIG.Canvas.layers.simplefog = { group: "interface", layerClass: SimplefogLayer };
 
 	const isActiveControl = () => ui.controls.control.name === "simplefog";
-	const { SHIFT } = KeyboardManager.MODIFIER_KEYS;
+	const { SHIFT } = foundry.helpers.interaction.KeyboardManager.MODIFIER_KEYS;
 	game.keybindings.register("simplefog", "swap", {
 		name: "Swap to Simple Fog's Controls",
 		hint: "Toggles between the Token and Simple Fog layers.",
@@ -118,9 +118,11 @@ Hooks.once("ready", async () => {
 	canvas.simplefog.updatePerception();
 });
 
-Hooks.on("createScene", (doc, options, userId) => {
+// preCreate runs only on the client creating the Scene, so the flag goes in with the creation itself.
+// (createScene runs on every connected client, and a player's setFlag there is refused by the server.)
+Hooks.on("preCreateScene", (doc) => {
 	if (game.settings.get("simplefog", "autoEnableSceneFog")) {
-		doc.setFlag("simplefog", "visible", true);
+		doc.updateSource({ "flags.simplefog.visible": true });
 	}
 });
 
