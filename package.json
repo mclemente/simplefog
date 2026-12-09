@@ -1,36 +1,36 @@
 {
-  "scripts": {
-    "build": "gulp build",
-    "build:watch": "gulp watch",
-    "link-project": "gulp link",
-    "clean": "gulp clean",
-    "clean:link": "gulp link --clean",
-    "lint": "eslint --ext .js,.cjs,.mjs .",
-    "lint:fix": "eslint --ext .js,.cjs,.mjs --fix .",
-    "postinstall": "husky install"
-  },
-  "devDependencies": {
-    "@eslint/eslintrc": "^3.3.5",
-    "@eslint/js": "^10.0.1",
-    "@rollup/plugin-node-resolve": "^16.0.3",
-    "@rollup/stream": "^3.0.1",
-    "@typhonjs-fvtt/eslint-config-foundry.js": "^0.8.0",
-    "eslint": "^10.4.1",
-    "fs-extra": "^11.3.5",
-    "globals": "^17.6.0",
-    "gulp": "^5.0.1",
-    "gulp-sourcemaps": "^3.0.0",
-    "husky": "^8.0.3",
-    "lint-staged": "^17.0.7",
-    "rollup": "^2.79.1",
-    "vinyl-buffer": "^1.0.1",
-    "vinyl-source-stream": "^2.0.0",
-    "yargs": "^17.7.2"
-  },
-  "lint-staged": {
-    "*.(js|cjs|mjs)": "eslint --fix"
-  },
-  "allowScripts": {
-    "es5-ext@0.10.62": true
-  }
+	"scripts": {
+		"build": "gulp build",
+		"build:watch": "gulp watch",
+		"link-project": "gulp link",
+		"clean": "gulp clean",
+		"clean:link": "gulp link --clean",
+		"lint": "eslint --ext .js,.cjs,.mjs .",
+		"lint:fix": "eslint --ext .js,.cjs,.mjs --fix .",
+		"postinstall": "husky install"
+	},
+	"devDependencies": {
+		"@eslint/eslintrc": "^3.3.5",
+		"@eslint/js": "^10.0.1",
+		"@rollup/plugin-node-resolve": "^16.0.3",
+		"@rollup/stream": "^3.0.1",
+		"@typhonjs-fvtt/eslint-config-foundry.js": "^0.8.0",
+		"eslint": "^10.4.1",
+		"fs-extra": "^11.3.5",
+		"globals": "^17.6.0",
+		"gulp": "^5.0.1",
+		"gulp-sourcemaps": "^3.0.0",
+		"husky": "^8.0.3",
+		"lint-staged": "^17.0.7",
+		"rollup": "^2.79.1",
+		"vinyl-buffer": "^1.0.1",
+		"vinyl-source-stream": "^2.0.0",
+		"yargs": "^17.7.2"
+	},
+	"lint-staged": {
+		"*.(js|cjs|mjs)": "eslint --fix"
+	},
+	"allowScripts": {
+		"es5-ext@0.10.62": true
+	}
 }
