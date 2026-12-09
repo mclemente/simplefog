@@ -47,9 +47,10 @@ try {
 	p.check(Number(v?.gmColorAlpha) === world.gmColorAlpha, "the Scene's fog window opens on the world's GM alpha", { shown: v, world });
 	p.check(await setField(page, SCENE, "gmColorAlpha", 30) && await setField(page, SCENE, "playerColorTint", "#336699"), "the GM alpha and player tint fields can be edited");
 	await page.locator(`${SCENE} button[type="submit"]`).first().click();
+	// The window saves one key per update, in the settings' order, so wait for the last of the two.
 	const flags = await until(page, () => {
 		const f = canvas.scene.flags.simplefog ?? {};
-		return f.gmColorAlpha === 30 ? f : null;
+		return f.gmColorAlpha === 30 && "playerColorTint" in f ? f : null;
 	}, null, { timeout: 15000 });
 	p.check(flags?.gmColorAlpha === 30 && String(flags?.playerColorTint).toLowerCase() === "#336699", "saving stores the GM alpha and player tint as this Scene's flags", flags);
 	p.check(flags && !("gmColorTint" in flags) && !("blurEnable" in flags), "values equal to the world's defaults are not stored on the Scene", flags && Object.keys(flags));

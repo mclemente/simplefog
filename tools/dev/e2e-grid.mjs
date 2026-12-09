@@ -26,8 +26,14 @@ try {
 	// Gridless: no grid tool.
 	await probeScene(p, page, "gridless");
 	await fogControl(page);
-	const gridless = await page.evaluate(() => ui.controls.controls.simplefog?.tools?.grid?.visible);
-	p.check(gridless === false, "on a gridless Scene the grid tool is not offered", gridless);
+	// Foundry drops a tool whose visible is false from the built controls, so offered means present.
+	const gridless = await page.evaluate(() => ({
+		type: canvas.grid?.type ?? null,
+		inControls: "grid" in (ui.controls.controls.simplefog?.tools ?? {}),
+		buttons: document.querySelectorAll("#scene-controls [data-tool=\"grid\"]").length
+	}));
+	p.check(gridless.type === 0 && !gridless.inControls && gridless.buttons === 0,
+		"on a gridless Scene the grid tool is not offered", gridless);
 
 	// Square grid: three cells in a row.
 	await probeScene(p, page, "square", { grid: { type: 1, size: SIZE } });
