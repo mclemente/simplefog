@@ -2,7 +2,7 @@
 	"id": "simplefog",
 	"title": "Simple Fog - Manual Fog of War",
 	"description": "Simple Fog lets a GM draw fog of war by hand: a brush, boxes, ellipses, polygons, whole grid spaces and whole rooms, to reveal or hide, with Undo. Players see the fog opaque, the GM sees through it, and changes can fade in.",
-	"version": "1.7.0",
+	"version": "1.8.0",
 	"authors": [
 		{
 			"name": "Matheus Clemente",
