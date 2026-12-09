@@ -429,6 +429,8 @@ export default class SimplefogLayer extends MaskLayer {
 			const { x, y } = canvas.grid.getTopLeftPoint(offset);
 			return { x, y };
 		}
+		// Gridless: nothing to snap to (the shape tools destructure what this returns)
+		return { x: p.x, y: p.y };
 	}
 
 	highlightConfig(x, y) {
@@ -488,14 +490,24 @@ export default class SimplefogLayer extends MaskLayer {
 		}
 	}
 
+	/**
+	 * The canvas point a pointer event happened at, rounded to whole pixels. Read from the event itself, not
+	 * core's canvas.mousePosition: that follows pointer moves only, and a finger on a touch screen does not
+	 * move before it touches, so a tap would land where the last touch ended. (On a mouse it also runs one
+	 * move behind this layer's own listeners, which are called before the stage's.)
+	 * @param {PIXI.FederatedPointerEvent} [e]
+	 * @returns {{x: number, y: number}}
+	 */
+	#eventPoint(e) {
+		const p = typeof e?.getLocalPosition === "function" ? e.getLocalPosition(canvas.stage) : canvas.mousePosition;
+		return { x: Math.round(p.x), y: Math.round(p.y) };
+	}
+
 	_onClickLeft(e) {
 		// Don't allow new action if history push still in progress
 		if (this.lock || this.historyBuffer.length > 0) return;
-		const p = canvas.mousePosition;
+		const p = this.#eventPoint(e);
 		if (!canvas.dimensions.sceneRect.contains(p.x, p.y)) return;
-		// Round positions to nearest pixel
-		p.x = Math.round(p.x);
-		p.y = Math.round(p.y);
 		this.op = true;
 		// Check active tool
 		switch (this.activeTool) {
@@ -527,11 +539,8 @@ export default class SimplefogLayer extends MaskLayer {
 	_onClickLeft2(e) {
 		// Don't allow new action if history push still in progress
 		if (this.lock || this.historyBuffer.length > 0) return;
-		const p = canvas.mousePosition;
+		const p = this.#eventPoint(e);
 		if (!canvas.dimensions.sceneRect.contains(p.x, p.y)) return;
-		// Round positions to nearest pixel
-		p.x = Math.round(p.x);
-		p.y = Math.round(p.y);
 		this.op = true;
 		// Check active tool
 		switch (this.activeTool) {
@@ -554,11 +563,7 @@ export default class SimplefogLayer extends MaskLayer {
 	}
 
 	_pointerMove(e) {
-		// Get mouse position translated to canvas coords
-		const p = canvas.mousePosition;
-		// Round positions to nearest pixel
-		p.x = Math.round(p.x);
-		p.y = Math.round(p.y);
+		const p = this.#eventPoint(e);
 		switch (this.activeTool) {
 			case "brush":
 				this._pointerMoveBrush(p);
@@ -585,12 +590,8 @@ export default class SimplefogLayer extends MaskLayer {
 	}
 
 	async _pointerUp(e) {
-		if (e.data.button === 0) {
-			// Translate click to canvas position
-			const p = canvas.mousePosition;
-			// Round positions to nearest pixel
-			p.x = Math.round(p.x);
-			p.y = Math.round(p.y);
+		if (e.button === 0) {
+			const p = this.#eventPoint(e);
 			switch (this.op) {
 				case "box":
 					this._pointerUpBox(p, e);
@@ -621,7 +622,7 @@ export default class SimplefogLayer extends MaskLayer {
 				this.#suppressHistoryUpdates = false;
 				this.updatePerception();
 			}
-		} else if (e.data.button === 2) {
+		} else if (e.button === 2) {
 			if (this.activeTool === "polygon" && this.#rightclick) {
 				this.clearActiveTool();
 			}
@@ -949,7 +950,7 @@ export default class SimplefogLayer extends MaskLayer {
 	}
 
 	_getRoomVertices(p, e) {
-		const { x, y } = !this.roomExpand ? this.polygonOrigin : canvas.mousePosition;
+		const { x, y } = !this.roomExpand ? this.polygonOrigin : p;
 		const radius = !this.roomExpand ? Math.max(Math.abs(p.x - x), Math.abs(p.y - y)) : null;
 		const sceneRect = canvas.dimensions.sceneRect;
 		if (p.x < sceneRect.left || p.x > sceneRect.right || p.y < sceneRect.top || p.y > sceneRect.bottom) return [];
@@ -1028,7 +1029,7 @@ export default class SimplefogLayer extends MaskLayer {
 	_getDragBounds(p, e) {
 		let h = p.y - this.dragStart.y;
 		let w = p.x - this.dragStart.x;
-		if (e.data.originalEvent.shiftKey) {
+		if (e?.shiftKey) {
 			const ws = Math.sign(w);
 			const hs = Math.sign(h);
 			if (Math.abs(h) > Math.abs(w)) w = Math.abs(h) * ws;
