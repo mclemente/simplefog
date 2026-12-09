@@ -11,7 +11,9 @@
     "dev:setup": "node tools/dev/e2e-setup.mjs",
     "dev:draw": "node tools/dev/e2e-draw.mjs",
     "dev:players": "node tools/dev/e2e-players.mjs",
-    "dev:grid": "node tools/dev/e2e-grid.mjs"
+    "dev:grid": "node tools/dev/e2e-grid.mjs",
+    "dev:config": "node tools/dev/e2e-config.mjs",
+    "dev:palette": "node tools/dev/e2e-palette.mjs"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.3.5",

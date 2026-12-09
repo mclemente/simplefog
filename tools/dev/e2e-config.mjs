@@ -1,0 +1,93 @@
+#!/usr/bin/env node
+// dev:config: the fog's look, per Scene and for the world.
+// - The control's cog opens this Scene's fog configuration, showing the world's defaults;
+// - saving a GM alpha and a player tint there stores them as this Scene's flags (and only what
+//   differs from the defaults), leaves the world setting alone, and redraws the fog with them;
+// - the world's defaults window (Configure Settings) shows the world's values, not this Scene's;
+// - Reset in the Scene's window drops the Scene's values, and the fog is drawn with the defaults again.
+// It never saves the world's window, so the world setting stays as it was.
+import { clickTool, fogControl, probe, probeScene, sweep, until } from "./lib.mjs";
+
+const p = probe("dev:config", { watchdogMs: 240000 });
+
+/** Values shown in a fog configuration window: the inputs whose name ends with each key. */
+const shown = (page, selector) => page.evaluate((selector) => {
+	const form = document.querySelector(selector);
+	if (!form) return null;
+	const val = (k) => form.querySelector(`[name$=".${k}"], [name="${k}"]`)?.value ?? null;
+	return { gmColorAlpha: val("gmColorAlpha"), gmColorTint: val("gmColorTint"), playerColorTint: val("playerColorTint") };
+}, selector);
+
+/** Set a form control by its name's last key, the way a user's edit ends: a value, then a change event. */
+const setField = (page, selector, key, value) => page.evaluate(({ selector, key, value }) => {
+	const el = document.querySelector(selector)?.querySelector(`[name$=".${key}"], [name="${key}"]`);
+	if (!el) return false;
+	el.value = value;
+	el.dispatchEvent(new Event("input", { bubbles: true }));
+	el.dispatchEvent(new Event("change", { bubbles: true }));
+	return true;
+}, { selector, key, value });
+
+try {
+	const page = await p.gmPage();
+	await sweep(page);
+	await probeScene(p, page, "config");
+	await fogControl(page);
+	const world = await page.evaluate(() => {
+		const c = game.settings.get("simplefog", "config");
+		return { gmColorAlpha: c.gmColorAlpha, playerColorTint: String(c.playerColorTint) };
+	});
+	console.log(`  note  world defaults: ${JSON.stringify(world)}`);
+
+	// The Scene's window.
+	const SCENE = "#simplefog-scene-config";
+	await clickTool(page, "sceneConfig");
+	await page.waitForSelector(SCENE, { timeout: 10000 });
+	let v = await shown(page, SCENE);
+	p.check(Number(v?.gmColorAlpha) === world.gmColorAlpha, "the Scene's fog window opens on the world's GM alpha", { shown: v, world });
+	p.check(await setField(page, SCENE, "gmColorAlpha", 30) && await setField(page, SCENE, "playerColorTint", "#336699"), "the GM alpha and player tint fields can be edited");
+	await page.locator(`${SCENE} button[type="submit"]`).first().click();
+	const flags = await until(page, () => {
+		const f = canvas.scene.flags.simplefog ?? {};
+		return f.gmColorAlpha === 30 ? f : null;
+	}, null, { timeout: 15000 });
+	p.check(flags?.gmColorAlpha === 30 && String(flags?.playerColorTint).toLowerCase() === "#336699", "saving stores the GM alpha and player tint as this Scene's flags", flags);
+	p.check(flags && !("gmColorTint" in flags) && !("blurEnable" in flags), "values equal to the world's defaults are not stored on the Scene", flags && Object.keys(flags));
+	const after = await page.evaluate(() => game.settings.get("simplefog", "config").gmColorAlpha);
+	p.check(after === world.gmColorAlpha, "the world setting is unchanged", after);
+	const alpha = await until(page, () => canvas.ready && Math.abs((canvas.simplefog.fogColorLayer?.alpha ?? 0) - 0.3) < 0.01 && canvas.simplefog.fogColorLayer.alpha, null, { timeout: 20000 });
+	p.check(Math.abs((alpha || 0) - 0.3) < 0.01, "the fog is redrawn at the Scene's 30% GM alpha", alpha);
+
+	// The world's window must not show this Scene's override.
+	const WORLD = "#simplefog-scene-config";
+	await page.evaluate(() => {
+		for (const app of foundry.applications.instances.values()) if (app.id === "simplefog-scene-config") app.close({ animate: false });
+	});
+	await page.waitForTimeout(500);
+	await page.evaluate(() => new (game.settings.menus.get("simplefog.config").type)().render({ force: true }));
+	await page.waitForSelector(WORLD, { timeout: 10000 });
+	v = await shown(page, WORLD);
+	p.check(Number(v?.gmColorAlpha) === world.gmColorAlpha, "the world's defaults window shows the world's GM alpha, not this Scene's", { shown: v, world });
+	await page.evaluate(() => {
+		for (const app of foundry.applications.instances.values()) if (app.id === "simplefog-scene-config") app.close({ animate: false });
+	});
+	await page.waitForTimeout(500);
+
+	// Reset drops the Scene's values.
+	await fogControl(page);
+	await clickTool(page, "sceneConfig");
+	await page.waitForSelector(SCENE, { timeout: 10000 });
+	await page.locator(`${SCENE} button[data-action="reset"]`).first().click();
+	const cleared = await until(page, () => {
+		const f = canvas.scene.flags.simplefog ?? {};
+		return !("gmColorAlpha" in f) && !("playerColorTint" in f) ? f : null;
+	}, null, { timeout: 15000 });
+	p.check(Boolean(cleared), "Reset drops the Scene's GM alpha and player tint", cleared);
+	const back = await until(page, () => canvas.ready && Math.abs((canvas.simplefog.fogColorLayer?.alpha ?? 0) - 0.6) < 0.01 && canvas.simplefog.fogColorLayer.alpha, null, { timeout: 20000 });
+	p.check(Math.abs((back || 0) - 0.6) < 0.01, "after Reset the fog is drawn at the world's 60% GM alpha again", back);
+	const visible = await page.evaluate(() => canvas.scene.getFlag("simplefog", "visible"));
+	p.check(visible === true, "Reset leaves the fog switched on (it drops settings, not the Scene's state)", visible);
+} catch(err) {
+	await p.threw(err);
+}
+await p.finish();
