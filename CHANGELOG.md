@@ -6,7 +6,9 @@ so it installs over the original and every scene keeps its fog. Its releases are
 When a release is cut, its `## Unreleased` heading becomes `## X.Y.Z`: `npm run release X.Y.Z`
 takes that section as the release notes.
 
-## Unreleased
+## 1.7.0
+
+Changes since 1.6.0: upstream's five open issues, each fixed, added or measured.
 
 ### Added
 - **Fade Fog Changes (ms)**, a module setting, 0 (off) by default: fog a GM reveals or hides fades
