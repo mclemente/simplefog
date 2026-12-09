@@ -86,12 +86,16 @@ export default class SimplefogConfig extends HandlebarsApplicationMixin(Applicat
 	static async handler(event, form, formData) {
 		const settings = foundry.utils.expandObject(formData.object).simplefog.config;
 		if (this.scene) {
+			// One update for the whole form: each Scene update redraws the canvas on every other client.
 			const defaultSettings = game.settings.get("simplefog", "config");
+			const saved = this.scene.flags.simplefog ?? {};
+			const flags = {};
 			for (const [key, val] of Object.entries(settings)) {
 				const isEqualToDefault = defaultSettings[key] === val || defaultSettings[key]?.css === val;
-				if (isEqualToDefault) await this.scene.unsetFlag("simplefog", key);
-				else await this.scene.setFlag("simplefog", key, val);
+				if (!isEqualToDefault) flags[key] = val;
+				else if (key in saved) flags[key] = _del;
 			}
+			if (!foundry.utils.isEmpty(flags)) await this.scene.update({ flags: { simplefog: flags } });
 		} else {
 			await game.settings.set("simplefog", "config", settings);
 		}
@@ -103,9 +107,13 @@ export default class SimplefogConfig extends HandlebarsApplicationMixin(Applicat
 
 	static async #reset() {
 		if (this.scene) {
+			// One update dropping every key this Scene overrides (never its fog state or history).
+			const saved = this.scene.flags.simplefog ?? {};
+			const flags = {};
 			for (const key of Object.keys(canvas.simplefog.settings)) {
-				await this.scene.unsetFlag("simplefog", key);
+				if (key in saved) flags[key] = _del;
 			}
+			if (!foundry.utils.isEmpty(flags)) await this.scene.update({ flags: { simplefog: flags } });
 			canvas.simplefog.updatePerception();
 			if (this.scene) await canvas.draw(this.scene);
 		} else {
