@@ -3,6 +3,9 @@
 // drawn on paper is set up), the edge between them should not show: wherever the fog is partly see-through (its
 // blurred edge), the colour on screen lies between the map's and the fog's, never darker than both. Read along a
 // line across the left edge of a revealed box, with the fog's blur on, then off.
+// (A grey band seen at a paper map's edge turned out not to be this: it was core's padding shade and Scene
+// outline, uncovered where the brush went past the map's edge. This guards the blur against darkening a light
+// fog's edge.)
 import { PROBE_TAG, probe, probeScene, scaled, screenAt, screenPixel, sweep, until, viewScene } from "./lib.mjs";
 
 const PLAYER = `${PROBE_TAG} Player`;
@@ -53,10 +56,10 @@ try {
 
 	await viewScene(pl, sceneId);
 	const setup = await pl.evaluate(() => ({
-		tint: canvas.simplefog.fogColorLayer.tint, alpha: canvas.simplefog.fogColorLayer.alpha,
+		tint: new PIXI.Color(canvas.simplefog.fogColorLayer.tint).toNumber(), alpha: canvas.simplefog.fogColorLayer.alpha,
 		blur: canvas.simplefog.getSetting("blurEnable"), filters: canvas.simplefog.fogColorLayer.filters?.length ?? 0
 	}));
-	p.check(Number(setup.tint) === 0xffffff && setup.alpha === 1 && setup.blur === true, "the player's fog is opaque white, blurred", setup);
+	p.check(setup.tint === 0xffffff && setup.alpha === 1 && setup.blur === true && setup.filters === 1, "the player's fog is opaque white, blurred", setup);
 
 	const on = band(await profile(pl, 750, 740, 860, 2), 800, 40);
 	console.log(`  note  blur on:  map ${on.map}, fog ${on.fog}, darkest ${on.darkest[1]} at x ${on.darkest[0]}`);
