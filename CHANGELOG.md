@@ -6,6 +6,15 @@ so it installs over the original and every scene keeps its fog. Its releases are
 When a release is cut, its `## Unreleased` heading becomes `## X.Y.Z`: `npm run release X.Y.Z`
 takes that section as the release notes.
 
+## Unreleased
+
+### Fixed
+- A player's fog now always covers the Scene's padding, the margin around the map. A reveal that
+  ran past the map's edge (a brush stroke, a box) uncovered Foundry's padding shade and the line it
+  draws around the map, which on a paper map with white fog showed as a grey line with a soft
+  shadow. Fog already revealed there is covered too; nothing needs repainting. The GM's view is
+  unchanged.
+
 ## 1.7.0
 
 Changes since 1.6.0: upstream's five open issues, each fixed, added or measured.
