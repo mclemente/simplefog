@@ -59,7 +59,7 @@ export default class SimplefogLayer extends MaskLayer {
 		if ( this.#paletteOpen === paletteOpen ) return;
 		this.#paletteOpen = paletteOpen;
 		for ( const control of Object.values(ui.controls.controls) ) {
-			if ( control.tools.togglePalette ) control.tools.togglePalette.active = paletteOpen;
+			if ( control.tools.togglePalette2 ) control.tools.togglePalette2.active = paletteOpen;
 		}
 		ui.controls.render();
 	}
