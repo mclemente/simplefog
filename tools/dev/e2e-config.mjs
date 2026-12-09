@@ -10,7 +10,7 @@
 // - each Scene's window is its own (its id and title name the Scene; the cog brings an open one forward), its
 //   labels belong to its fields, and saving it while another Scene is viewed leaves the canvas on that Scene.
 // It never saves the world's window, so the world setting stays as it was.
-import { clickTool, fogControl, probe, probeScene, sweep, until, viewScene } from "./lib.mjs";
+import { PROBE_TAG, clickTool, fogControl, probe, probeScene, sweep, until, viewScene } from "./lib.mjs";
 
 const p = probe("dev:config", { watchdogMs: 240000 });
 
@@ -68,7 +68,8 @@ try {
 	p.check(win.title?.endsWith(win.scene), "the Scene's fog window is its own, its title naming the Scene", win);
 	p.check(win.inputs > 0 && win.labelled > 0, "the window's labels belong to its fields (its fields have ids)", win);
 	await clickTool(page, "sceneConfig");
-	const windows = await page.evaluate(() => document.querySelectorAll("[id^=\"simplefog-scene-config\"]").length);
+	// Windows only: the fields inside one carry ids that start with the window's own
+	const windows = await page.evaluate(() => document.querySelectorAll(".application[id^=\"simplefog-scene-config\"]").length);
 	p.check(windows === 1, "the cog a second time brings the open window forward, not a second one", windows);
 	let v = await shown(page, SCENE);
 	p.check(Number(v?.gmColorAlpha) === world.gmColorAlpha, "the Scene's fog window opens on the world's GM alpha", { shown: v, world });
@@ -149,11 +150,21 @@ try {
 	p.check(Boolean(blanked), "saved blank, the Scene has no Assistant GM opacity of its own (not a stored null)");
 
 	// Saved while another Scene is viewed: the setting goes to the window's Scene, the canvas stays put.
+	// The other Scene is made first and viewed by hand: viewScene closes every open window.
 	await page.waitForTimeout(800);
+	const otherId = await page.evaluate(async (name) => {
+		const scene = await foundry.documents.Scene.create({ name, width: 2000, height: 1500, padding: 0, grid: { type: 0 }, navigation: false });
+		return scene.id;
+	}, `${PROBE_TAG} config other`);
+	p.cleanup(() => page.evaluate(async (id) => {
+		await game.scenes.get(id)?.delete();
+	}, otherId));
 	await fogControl(page);
 	await clickTool(page, "sceneConfig");
 	await page.waitForSelector(SCENE, { timeout: 10000 });
-	const otherId = await probeScene(p, page, "config other");
+	await page.evaluate((id) => game.scenes.get(id).view(), otherId);
+	if (!await until(page, (id) => canvas.ready && canvas.scene?.id === id, otherId, { timeout: 60000 })) throw new Error("the other Scene never came onto the canvas");
+	await page.waitForTimeout(800);
 	await setField(page, SCENE, "gmColorAlpha", 45);
 	await page.locator(`${SCENE} button[type="submit"]`).first().click();
 	const savedThere = await until(page, (id) => game.scenes.get(id)?.flags.simplefog?.gmColorAlpha === 45, sceneId, { timeout: 15000 });

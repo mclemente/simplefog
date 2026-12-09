@@ -63,7 +63,9 @@ try {
 	const found = await gm.evaluate(() => ({
 		zIndex: game.settings.get("simplefog", "zIndex"),
 		confirm: game.settings.get("simplefog", "confirmFogDisable"),
-		config: foundry.utils.deepClone(game.settings.get("simplefog", "config")),
+		// The colour fields come back as Color objects, which do not survive the trip out of the page
+		config: Object.fromEntries(Object.entries(game.settings.get("simplefog", "config"))
+			.map(([k, v]) => [k, v instanceof foundry.utils.Color ? v.css : v])),
 		snap: canvas.forceSnapVertices
 	}));
 	p.cleanup(() => gm.evaluate(async (v) => {
