@@ -6,7 +6,12 @@ so it installs over the original and every scene keeps its fog. Its releases are
 When a release is cut, its `## Unreleased` heading becomes `## X.Y.Z`: `npm run release X.Y.Z`
 takes that section as the release notes.
 
-## Unreleased
+## 1.8.0
+
+Changes since 1.7.0: the whole module reviewed against Foundry's documentation, and everything the
+review found fixed, with the padding fix and one more bug found while testing those fixes.
+**Before updating, read the first item under Changed:** a Scene's fog is now saved in a new form,
+and going back to 1.7.0 or older afterwards loses what was revealed after the update.
 
 ### Changed
 - **How a Scene's fog is saved.** Each change (a stroke, a shape, a reveal, a door) is saved on its
