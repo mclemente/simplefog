@@ -1,5 +1,4 @@
 import SimplefogConfig from "./apps/SimplefogConfig.js";
-import { percentToHex } from "./helpers.js";
 
 export function registerSettings() {
 	const { BooleanField, ColorField, FilePathField, NumberField, SchemaField } = foundry.data.fields;
@@ -96,10 +95,17 @@ export function registerSettings() {
 				label: "SIMPLEFOG.fogImageOverlayZIndex"
 			})
 		}),
-		onChange: (v) => canvas.simplefog.settings = v
+		onChange: (v) => {
+			const layer = canvas.simplefog;
+			if (!layer) return;
+			layer.settings = v;
+			// The fog's colours, opacity, blur and overlay are read as the canvas draws
+			if (canvas.ready) canvas.draw();
+		}
 	});
+	// What the brush does, 0 (reveal) to 100 (hide): each GM's own, kept in their browser. The layer sets it.
 	game.settings.register("simplefog", "brushOpacity", {
-		scope: "world",
+		scope: "client",
 		config: false,
 		type: new NumberField({
 			required: true,
@@ -109,8 +115,7 @@ export function registerSettings() {
 			max: 100,
 			step: 1,
 			integer: true
-		}),
-		onChange: (v) => canvas.simplefog.brushOpacity = percentToHex(v)
+		})
 	});
 	game.settings.register("simplefog", "fadeDuration", {
 		name: "SIMPLEFOG.SETTINGS.fadeDuration.name",
@@ -168,13 +173,16 @@ export function registerSettings() {
 			},
 			integer: true
 		}),
-		onChange: (value) => canvas.simplefog.zIndex = value
+		onChange: () => {
+			const layer = canvas.simplefog;
+			if (layer) layer.zIndex = layer.getZIndex();
+		}
 	});
 }
 
 export function controlToken(token, active) {
 	if (canvas.simplefog?.visible) {
-		if (active && token.actor.hasPlayerOwner) {
+		if (active && token.actor?.hasPlayerOwner) {
 			canvas.simplefog.fogColorLayer.alpha = 1;
 			canvas.simplefog.fogColorLayer.tint = canvas.simplefog.getSetting("playerColorTint");
 			canvas.simplefog.fogImageOverlayLayer.alpha = canvas.simplefog.getSetting("fogImageOverlayPlayerAlpha") / 100;

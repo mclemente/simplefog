@@ -2,13 +2,36 @@ import { hexToWeb } from "../helpers.js";
 const { HandlebarsApplicationMixin, ApplicationV2 } = foundry.applications.api;
 
 export default class SimplefogConfig extends HandlebarsApplicationMixin(ApplicationV2) {
-	constructor(scene, options) {
-		super(options);
-		this.scene = scene;
+	/**
+	 * @param {Scene} [scene]   The Scene whose fog settings to edit; none for the world's defaults
+	 * @param {object} [options]
+	 */
+	constructor(scene, options = {}) {
+		// Each Scene's window, and the world's, is its own: one never takes over another's edits
+		super({ ...options, id: SimplefogConfig.idFor(scene) });
+		this.scene = scene ?? null;
+	}
+
+	/** @param {Scene} [scene] */
+	static idFor(scene) {
+		return scene ? `simplefog-scene-config-${scene.id}` : "simplefog-world-config";
+	}
+
+	/**
+	 * Open the window for a Scene (or the world's defaults), or bring forward the one already open.
+	 * @param {Scene} [scene]
+	 */
+	static open(scene) {
+		const open = foundry.applications.instances.get(SimplefogConfig.idFor(scene));
+		if (open) {
+			open.bringToFront();
+			return open.render({ force: true });
+		}
+		return new SimplefogConfig(scene).render({ force: true });
 	}
 
 	static DEFAULT_OPTIONS = {
-		id: "simplefog-scene-config",
+		id: "simplefog-world-config",
 		form: {
 			handler: SimplefogConfig.handler,
 			closeOnSubmit: true,
@@ -42,6 +65,19 @@ export default class SimplefogConfig extends HandlebarsApplicationMixin(Applicat
 
 	/* -------------------------------------------- */
 
+	/** The window says which Scene it edits. */
+	get title() {
+		const title = game.i18n.localize(this.options.window.title);
+		return this.scene ? `${title}: ${this.scene.name}` : title;
+	}
+
+	/** Whether the canvas is showing this window's Scene. */
+	get #sceneIsViewed() {
+		return !!this.scene && canvas.ready && (canvas.scene === this.scene);
+	}
+
+	/* -------------------------------------------- */
+
 	/**
 	 * Obtain module metadata and merge it with game settings which track current module visibility
 	 * @return {Object}   The data provided to the template when rendering the form
@@ -52,6 +88,7 @@ export default class SimplefogConfig extends HandlebarsApplicationMixin(Applicat
 		const world = game.settings.get("simplefog", "config");
 		const get = (key) => (this.scene ? this.scene.getFlag("simplefog", key) : undefined) ?? world[key];
 		return {
+			rootId: this.id,
 			fields: game.settings.settings.get("simplefog.config").type.fields,
 			gmColorAlpha: Math.round(get("gmColorAlpha")),
 			assistantColorAlpha: Number.isFinite(get("assistantColorAlpha")) ? Math.round(get("assistantColorAlpha")) : null,
@@ -66,7 +103,7 @@ export default class SimplefogConfig extends HandlebarsApplicationMixin(Applicat
 				{
 					type: "submit",
 					icon: "fas fa-save",
-					label: this.scene ? "Save" : "SIMPLEFOG.saveAsDef",
+					label: this.scene ? "SETTINGS.Save" : "SIMPLEFOG.saveAsDef",
 				},
 				{
 					type: "button",
@@ -101,14 +138,14 @@ export default class SimplefogConfig extends HandlebarsApplicationMixin(Applicat
 				if (!isEqualToDefault) flags[key] = val;
 				else if (key in saved) flags[key] = _del;
 			}
-			if (!foundry.utils.isEmpty(flags)) await this.scene.update({ flags: { simplefog: flags } });
+			if (foundry.utils.isEmpty(flags)) return;
+			await this.scene.update({ flags: { simplefog: flags } });
+			// Every other client draws the canvas again on the update; this one does it here, if it shows the Scene
+			if (this.#sceneIsViewed) await canvas.draw();
 		} else {
+			// The setting's onChange draws every client's canvas again
 			await game.settings.set("simplefog", "config", settings);
 		}
-
-		// Update sight layer
-		canvas.simplefog.updatePerception();
-		if (this.scene) await canvas.draw(this.scene);
 	}
 
 	static async #reset() {
@@ -116,12 +153,13 @@ export default class SimplefogConfig extends HandlebarsApplicationMixin(Applicat
 			// One update dropping every key this Scene overrides (never its fog state or history).
 			const saved = this.scene.flags.simplefog ?? {};
 			const flags = {};
-			for (const key of Object.keys(canvas.simplefog.settings)) {
+			for (const key of Object.keys(game.settings.get("simplefog", "config"))) {
 				if (key in saved) flags[key] = _del;
 			}
-			if (!foundry.utils.isEmpty(flags)) await this.scene.update({ flags: { simplefog: flags } });
-			canvas.simplefog.updatePerception();
-			if (this.scene) await canvas.draw(this.scene);
+			if (!foundry.utils.isEmpty(flags)) {
+				await this.scene.update({ flags: { simplefog: flags } });
+				if (this.#sceneIsViewed) await canvas.draw();
+			}
 		} else {
 			await game.settings.set("simplefog", "config", undefined);
 		}

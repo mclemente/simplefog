@@ -3,11 +3,10 @@
  * Implements tools for manipulating the MaskLayer
  */
 
-import { Layout } from "../../libs/hexagons.js";
 import SimplefogConfig from "../apps/SimplefogConfig.js";
 import SimplefogPalette from "../apps/SimplefogPalette.js";
 import { getRoomVertices } from "../roomGeometry.js";
-import { appendHistory } from "../history.js";
+import { historySources, onlyHistoryChanged } from "../history.js";
 import { hexObjsToArr, hexToPercent, percentToHex } from "../helpers.js";
 import BrushPreview from "./BrushPreview.js";
 import MaskLayer from "./MaskLayer.js";
@@ -51,7 +50,8 @@ export default class SimplefogLayer extends MaskLayer {
 		if ( !paletteClass || !("togglePalette2" in ui.controls.tools) ) return;
 		this.#setPaletteOpen(toggle !== undefined ? !!toggle : this.#paletteOpen);
 		if ( !this.#paletteOpen ) return;
-		const palette = new paletteClass({ initialData: ui.controls.tool.createData ?? {}, position: { top: 180, left: 100 } });
+		const initialData = ui.controls.tool?.createData ?? {};
+		const palette = new paletteClass({ initialData, position: { top: 180, left: 100 } });
 		await palette.render({ force: true });
 	}
 
@@ -64,8 +64,16 @@ export default class SimplefogLayer extends MaskLayer {
 		ui.controls.render();
 	}
 
-	// Start from the saved opacity: the canvas builds its layers after the world's settings are loaded.
-	brushOpacity = percentToHex(game.settings.get("simplefog", "brushOpacity"));
+	// Start from the saved opacity: the canvas builds its layers after the settings are loaded.
+	#brushOpacityPercent = game.settings.get("simplefog", "brushOpacity");
+
+	/** What a stroke paints into the mask: a grey from 0x000000 (reveal) to 0xffffff (hide). */
+	brushOpacity = percentToHex(this.#brushOpacityPercent);
+
+	/** The brush's opacity as the palette shows it, 0 (reveal) to 100 (hide). */
+	get brushOpacityPercent() {
+		return this.#brushOpacityPercent;
+	}
 
 	/**
 	 * Sets if an operation is currently happening.
@@ -92,15 +100,10 @@ export default class SimplefogLayer extends MaskLayer {
 
 	#activeTool;
 
-	#gridSize;
-
-	#gridType;
-
 	#lastPosition;
 
+	/** Where the brush last left a dab, while a stroke is being drawn. */
 	#brushPrev;
-
-	#suppressHistoryUpdates = false;
 
 	#previewTint = 0xff0000;
 
@@ -108,9 +111,12 @@ export default class SimplefogLayer extends MaskLayer {
 
 	/* -------------------------------------------- */
 
-	_activate() {
-		super._activate();
-		this.brushSize ??= canvas.grid.size / 2;
+	/** Whether the tools' preview shapes exist: made at the first activation after each canvas draw. */
+	get #previewsReady() {
+		return !!this.boxPreview && !this.boxPreview.destroyed;
+	}
+
+	#makePreviews() {
 		this.boxPreview = new BrushPreview({
 			shape: this.BRUSH_TYPES.BOX,
 			alpha: 0.4,
@@ -150,6 +156,13 @@ export default class SimplefogLayer extends MaskLayer {
 		this.addChild(this.polygonPreview);
 		this.addChild(this.polygonHandle);
 		this.addChild(this.genericPointer);
+	}
+
+	_activate() {
+		super._activate();
+		this.brushSize ??= canvas.grid.size / 2;
+		// The previews are the layer's children: a canvas draw destroys them, and they last until it does
+		if (!this.#previewsReady) this.#makePreviews();
 		canvas.interface.grid.addHighlightLayer("simplefog");
 		// For cases when the layer is redrawn
 		if (this.activeTool) this.setPreviewTint();
@@ -159,8 +172,14 @@ export default class SimplefogLayer extends MaskLayer {
 	/** @inheritDoc */
 	_deactivate() {
 		super._deactivate();
+		// An operation still going (the layer is left mid-stroke, or the canvas is about to draw another Scene)
+		// is saved now, where it began, and nothing carries over to the next one.
+		if (this.op || this.historyBuffer.length) {
+			this.#endOperation(null, { cancel: true }).catch((err) => console.error("Simple Fog | saving the fog failed:", err));
+		}
 		this.clearActiveTool();
-		this.togglePlaceablePalette(false);
+		// The window closes; whether it was open is kept, so it opens again with the layer
+		this.palette?.close({ animate: false });
 	}
 
 	_changeTool(tool) {
@@ -185,9 +204,11 @@ export default class SimplefogLayer extends MaskLayer {
 	static prepareSceneControls() {
 		return {
 			name: "simplefog",
-			title: "Simple Fog",
+			title: "SIMPLEFOG.sf",
 			layer: "simplefog",
 			icon: "fas fa-cloud",
+			// After core's controls (which use 0 to 8): SceneControls sorts by order
+			order: 100,
 			visible: game.user.isGM,
 			onChange: (event, active) => {
 				if ( active ) canvas.simplefog.activate();
@@ -204,18 +225,16 @@ export default class SimplefogLayer extends MaskLayer {
 					order: 0,
 					onChange: async (event, active) => {
 						if (game.settings.get("simplefog", "confirmFogDisable") && canvas.simplefog.getSetting("visible")) {
-							await foundry.applications.api.DialogV2.confirm({
+							const confirmed = await foundry.applications.api.DialogV2.confirm({
 								window: {
 									title: game.i18n.localize("SIMPLEFOG.disableFog")
 								},
-								content: game.i18n.localize("SIMPLEFOG.confirmDisableFog"),
-								yes: {
-									callback: () => canvas.simplefog.toggle()
-								}
+								content: game.i18n.localize("SIMPLEFOG.confirmDisableFog")
 							});
-						} else {
-							canvas.simplefog.toggle();
+							// SceneControls has already shown the button as pressed: put it back
+							if (!confirmed) return ui.controls.render({ reset: true });
 						}
+						return canvas.simplefog.toggle();
 					},
 					title: "SIMPLEFOG.onoff",
 					active: canvas.simplefog?.visible,
@@ -297,6 +316,7 @@ export default class SimplefogLayer extends MaskLayer {
 					name: "togglePalette2",
 					title: "CONTROLS.Palette",
 					icon: "fa-solid fa-palette",
+					visible: canvas.simplefog?.visible,
 					active: !!canvas.simplefog?.paletteOpen,
 					toggle: true,
 					order: 2,
@@ -308,7 +328,7 @@ export default class SimplefogLayer extends MaskLayer {
 					icon: "fas fa-cog",
 					visible: canvas.simplefog?.visible,
 					order: 2,
-					onChange: () => new SimplefogConfig(canvas.scene).render(true),
+					onChange: () => SimplefogConfig.open(canvas.scene),
 					button: true
 				},
 				reset: {
@@ -318,25 +338,31 @@ export default class SimplefogLayer extends MaskLayer {
 					visible: canvas.simplefog?.visible,
 					order: 2,
 					onChange: () => {
+						// The dialog acts on the Scene it was opened for, and only while that Scene is viewed
+						const scene = canvas.scene;
+						const onScene = (act) => () => (canvas.scene === scene ? act() : undefined);
 						foundry.applications.api.DialogV2.wait({
 							window: { title: game.i18n.localize("SIMPLEFOG.reset") },
 							content: game.i18n.localize("SIMPLEFOG.confirmReset"),
 							buttons: [
 								{
-									label: "Reset",
+									label: "SIMPLEFOG.resetAction",
 									action: "reset",
-									callback: () => canvas.simplefog.resetMask(),
+									callback: onScene(() => canvas.simplefog.resetMask()),
 									icon: "fas fa-trash",
 								},
 								{
-									label: "Blank",
+									label: "SIMPLEFOG.blank",
 									action: "blank",
-									callback: () => canvas.simplefog.blankMask(),
+									callback: onScene(() => canvas.simplefog.blankMask()),
 									icon: "fas fa-eye",
 								},
 								{
-									label: "Cancel",
+									label: "COMMON.Cancel",
+									action: "cancel",
 									icon: "fas fa-times",
+									// Enter cancels: the other two replace the Scene's fog history
+									default: true
 								}
 							]
 						});
@@ -350,15 +376,28 @@ export default class SimplefogLayer extends MaskLayer {
 	async toggle() {
 		await super.toggle();
 		if (!this.activeTool) this._changeTool("brush");
-		this.updatePerception();
+		// The palette goes with the drawing tools, and comes back with them if it was open
+		if (!this.visible) this.palette?.close({ animate: false });
+		await ui.controls.render({ reset: true });
+		if (this.visible) await this.togglePlaceablePalette();
+	}
+
+	/**
+	 * Set what the brush does, from 0 (reveal) to 100 (hide): the one place it changes, so the strokes, the
+	 * preview, the palette and the eraser button agree. It is kept for this browser (each GM has their own).
+	 * @param {number} percent
+	 */
+	setBrushOpacity(percent) {
+		this.#brushOpacityPercent = Math.clamp(Math.round(Number(percent) || 0), 0, 100);
+		this.brushOpacity = percentToHex(this.#brushOpacityPercent);
+		game.settings.set("simplefog", "brushOpacity", this.#brushOpacityPercent);
+		this.setPreviewTint();
+		this.palette?.render();
 		ui.controls.render({ reset: true });
 	}
 
 	toggleEraser(active) {
-		if (active) this.brushOpacity = "0x000000";
-		else this.brushOpacity = "0xffffff";
-		this.setPreviewTint();
-		ui.controls.render({ reset: true });
+		this.setBrushOpacity(active ? 0 : 100);
 	}
 
 	/* -------------------------------------------- */
@@ -370,25 +409,21 @@ export default class SimplefogLayer extends MaskLayer {
    */
 	_updateScene(scene, changed, data, userId) {
 		// Check if update applies to current viewed scene
-		if (!scene._view) return;
-		const historyKey = this.getHistoryKey();
-		if (foundry.utils.hasProperty(changed, `flags.simplefog.${historyKey}`)) {
-			if (this.#suppressHistoryUpdates) return;
-			const history = canvas.scene.getFlag("simplefog", historyKey);
-			if (history === undefined) return;
-			const stop = canvas.scene.getFlag("simplefog", `${historyKey}.pointer`);
-			// Someone else's change fades in when the world asks for it; your own shows at once
-			const fade = userId === game.user.id ? 0 : game.settings.get("simplefog", "fadeDuration");
-			canvas.simplefog.renderStack({ history, stop, fade });
-			this.updatePerception();
-		} else if (
-			scene.id === canvas.scene.id
-			&& game.user.id !== userId
-			&& foundry.utils.hasProperty(changed, "flags.simplefog")
-		) {
-			this.updatePerception();
-			canvas.draw(scene);
-		} else if (
+		if (!canvas.ready || (scene !== canvas.scene)) return;
+		const fog = changed.flags?.simplefog;
+		if (fog !== undefined) {
+			// This level's history: draw what changed (your own new batch again, to the same result)
+			const sources = historySources(scene, this.getHistoryKey());
+			if (sources.some((key) => foundry.utils.hasProperty(changed, `flags.simplefog.${key}`))) {
+				// Someone else's change fades in when the world asks for it; your own shows at once
+				const fade = userId === game.user.id ? 0 : game.settings.get("simplefog", "fadeDuration");
+				this.renderHistory({ fade });
+			}
+			// Any other Simple Fog flag (the fog switched on or off, a colour, the overlay) draws the canvas again,
+			// on the clients that did not make it. History, any level's, changes nothing but the fog drawn above.
+			if (!onlyHistoryChanged(fog) && (game.user.id !== userId)) canvas.draw();
+		}
+		if (
 			game.user.isGM
 			&& this.activeTool === "grid"
 			&& (changed.grid?.size || changed.grid?.type)
@@ -404,10 +439,7 @@ export default class SimplefogLayer extends MaskLayer {
 			await this.commitHistory();
 		}
 		this._activeLevelId = newLevelId;
-		if (!this.maskTexture) return;
-		this.pointer = 0;
-		this.resetMask(false);
-		this.renderStack({ start: 0, isInit: true });
+		this.renderHistory({ full: true });
 	}
 
 	/**
@@ -418,21 +450,14 @@ export default class SimplefogLayer extends MaskLayer {
 		this.addListener("pointermove", this._pointerMove);
 	}
 
+	/**
+	 * Where a shape tool puts a point: the pointer, or with Force Snap on, the grid vertex nearest it (a square's
+	 * corner, a hexagon's corner). Gridless: nothing to snap to.
+	 */
 	getPositions(p) {
-		if (!canvas.forceSnapVertices) return { x: p.x, y: p.y };
-		const { type } = canvas.scene.grid;
-		if (type === 1) {
-			const { x, y } = canvas.grid.getTopLeftPoint({ x: p.x, y: p.y });
-			return { x, y };
-		} else if ([2, 3, 4, 5].includes(type)) {
-			const coords = canvas.grid.getCenterPoint({ x: p.x, y: p.y });
-			const cube = canvas.grid.getCube(coords);
-			const offset = canvas.grid.getOffset(cube);
-			const { x, y } = canvas.grid.getTopLeftPoint(offset);
-			return { x, y };
-		}
-		// Gridless: nothing to snap to (the shape tools destructure what this returns)
-		return { x: p.x, y: p.y };
+		if (!canvas.forceSnapVertices || canvas.grid.isGridless) return { x: p.x, y: p.y };
+		const { x, y } = canvas.grid.getSnappedPoint({ x: p.x, y: p.y }, { mode: CONST.GRID_SNAPPING_MODES.VERTEX });
+		return { x, y };
 	}
 
 	highlightConfig(x, y) {
@@ -443,6 +468,7 @@ export default class SimplefogLayer extends MaskLayer {
 		const bo = hexToPercent(this.brushOpacity) / 100;
 		this.#previewTint = 0xff0000;
 		if (bo < 1) this.#previewTint = 0x00ff00;
+		if (!this.#previewsReady) return;
 		this.ellipsePreview.tint = this.#previewTint;
 		this.boxPreview.tint = this.#previewTint;
 		this.polygonPreview.tint = this.#previewTint;
@@ -460,8 +486,10 @@ export default class SimplefogLayer extends MaskLayer {
    */
 	async setBrushSize(s) {
 		this.brushSize = s;
-		this.ellipsePreview.width = s * 2;
-		this.ellipsePreview.height = s * 2;
+		if (this.#previewsReady) {
+			this.ellipsePreview.width = s * 2;
+			this.ellipsePreview.height = s * 2;
+		}
 		this.palette?.render({ force: true });
 	}
 
@@ -470,6 +498,7 @@ export default class SimplefogLayer extends MaskLayer {
    */
 	clearActiveTool() {
 		canvas.interface.grid.clearHighlightLayer("simplefog");
+		if (!this.#previewsReady) return;
 		// Box preview
 		this.boxPreview.visible = false;
 		// Ellipse Preview
@@ -482,9 +511,6 @@ export default class SimplefogLayer extends MaskLayer {
 		// Cancel op flag only if not in a brush operation
 		if (this.activeTool !== "brush") {
 			this.op = false;
-		}
-		if (this.#suppressHistoryUpdates) {
-			this.#suppressHistoryUpdates = false;
 		}
 		if (this.activeTool === "room") {
 			canvas.walls.objects.visible = false;
@@ -511,6 +537,8 @@ export default class SimplefogLayer extends MaskLayer {
 		const p = this.#eventPoint(e);
 		if (!canvas.dimensions.sceneRect.contains(p.x, p.y)) return;
 		this.op = true;
+		// What this operation draws is saved where it began, whatever the canvas shows by the time it ends
+		this._strokeContext = this._getHistoryContext();
 		// Check active tool
 		switch (this.activeTool) {
 			case "brush":
@@ -539,20 +567,15 @@ export default class SimplefogLayer extends MaskLayer {
 	}
 
 	_onClickLeft2(e) {
+		// Core sends a second press within 250 ms here instead of to _onClickLeft: only the polygon tool takes it
+		// as a double-click (closing the shape); for every other tool it is a click like any other.
+		if (this.activeTool !== "polygon") return this._onClickLeft(e);
 		// Don't allow new action if history push still in progress
 		if (this.lock || this.historyBuffer.length > 0) return;
 		const p = this.#eventPoint(e);
 		if (!canvas.dimensions.sceneRect.contains(p.x, p.y)) return;
-		this.op = true;
-		// Check active tool
-		switch (this.activeTool) {
-			case "polygon":
-				this._pointerDown2Polygon(p);
-				break;
-			default: // Do nothing
-				break;
-		}
-		// Call _pointermove so single click will still draw brush if mouse does not move
+		this._strokeContext = this._getHistoryContext();
+		this._pointerDown2Polygon(p);
 		this._pointerMove(e);
 	}
 
@@ -593,8 +616,50 @@ export default class SimplefogLayer extends MaskLayer {
 
 	async _pointerUp(e) {
 		if (e.button === 0) {
+			await this.#endOperation(e);
+		} else if (e.button === 2) {
+			if (this.activeTool === "polygon" && this.#rightclick) {
+				this.clearActiveTool();
+			}
+		}
+	}
+
+	/**
+	 * A left drag released anywhere, the map or not: over the sidebar or the hotbar the layer hears no pointerup
+	 * of its own, and core's canvas reports the drop here. After a release on the map this finds nothing to do.
+	 */
+	_onDragLeftDrop(e) {
+		return this.#endOperation(e);
+	}
+
+	/** A left drag cancelled (a right-click while dragging): a box, ellipse or room is dropped; a stroke is saved. */
+	_onDragLeftCancel(e) {
+		return this.#endOperation(e, { cancel: true });
+	}
+
+	/**
+	 * End the operation in progress: draw what a release draws (unless cancelled), then save what was drawn as
+	 * one batch. Safe to call when nothing is in progress, and when called again for the same release.
+	 * @param {PIXI.FederatedPointerEvent|null} e
+	 * @param {object} [options]
+	 * @param {boolean} [options.cancel]   Draw nothing more: hide the shape being dragged
+	 */
+	async #endOperation(e, { cancel = false } = {}) {
+		const op = this.op;
+		if (!op && !this.historyBuffer.length) return;
+		this.op = false;
+		if (cancel) {
+			if (this.#previewsReady) {
+				this.boxPreview.visible = false;
+				if (op === "ellipse") this.ellipsePreview.visible = false;
+				if (op === "room") {
+					this.polygonPreview.clear();
+					this.polygonPreview.visible = false;
+				}
+			}
+		} else if (e) {
 			const p = this.#eventPoint(e);
-			switch (this.op) {
+			switch (op) {
 				case "box":
 					this._pointerUpBox(p, e);
 					break;
@@ -604,41 +669,50 @@ export default class SimplefogLayer extends MaskLayer {
 				case "room":
 					this._pointerUpRoom(p, e);
 					break;
+				case true:
+					if (this.activeTool === "brush") this.#finishBrush(p);
+					break;
 				default: // Do nothing
 					break;
 			}
-			// Reset operation
-			this.op = false;
-			this.#brushPrev = null;
-			// Always stop partial sync
-			this._stopPartialSync();
-			// Wait for any in-progress partial sync to finish
-			while (this.lock) {
-				await new Promise((resolve) => setTimeout(resolve, 10));
-			}
-			// Only commit if there is anything left in the buffer
-			if (this.historyBuffer.length > 0) {
-				await this.commitHistory();
-			}
-			if (this.#suppressHistoryUpdates) {
-				this.#suppressHistoryUpdates = false;
-				this.updatePerception();
-			}
-		} else if (e.button === 2) {
-			if (this.activeTool === "polygon" && this.#rightclick) {
-				this.clearActiveTool();
-			}
 		}
+		this.#brushPrev = null;
+		// Wait for a save in progress, then save anything drawn since
+		while (this.lock) {
+			await new Promise((resolve) => setTimeout(resolve, 10));
+		}
+		if (this.historyBuffer.length > 0) await this.commitHistory();
 	}
 
 	/**
    * Brush Tool
+   *
+   * A stroke leaves a dab where it starts, one every half brush size along the way (a move shorter than that
+   * waits for the next), and one where it ends: a dab each pointer move would save the same dab again and again.
    */
 	_pointerDownBrush(p) {
 		// Always allow starting a new brush operation
 		this.op = true;
 		this.#brushPrev = { x: p.x, y: p.y };
-		this.#suppressHistoryUpdates = true;
+		this.#stampBrush(p);
+	}
+
+	#stampBrush({ x, y }) {
+		this.renderBrush({
+			shape: this.BRUSH_TYPES.ELLIPSE,
+			x: Math.round(x),
+			y: Math.round(y),
+			fill: this.brushOpacity,
+			width: this.brushSize,
+			height: this.brushSize,
+		});
+	}
+
+	/** The stroke's last dab, where it was released (unless a dab is there already). */
+	#finishBrush(p) {
+		const prev = this.#brushPrev;
+		if (!prev || !canvas.dimensions.sceneRect.contains(p.x, p.y)) return;
+		if ((Math.round(p.x) !== Math.round(prev.x)) || (Math.round(p.y) !== Math.round(prev.y))) this.#stampBrush(p);
 	}
 
 	_pointerMoveBrush(p) {
@@ -653,29 +727,30 @@ export default class SimplefogLayer extends MaskLayer {
 		this.ellipsePreview.x = p.x;
 		this.ellipsePreview.y = p.y;
 		// If drag operation has started
-		if (this.op) {
-			this._renderBrushLine(this.#brushPrev, p);
-			this.#brushPrev = { x: p.x, y: p.y };
+		if (this.op && this.#brushPrev) {
+			const last = this._renderBrushLine(this.#brushPrev, p);
+			if (last) this.#brushPrev = last;
 		}
 	}
 
+	/**
+	 * Dabs from the last one towards the pointer, a step apart, not counting the one already at `prev`.
+	 * @returns {{x: number, y: number}|null}   Where the last new dab went, or null when the move was too short
+	 */
 	_renderBrushLine(prev, current) {
 		const dx = current.x - prev.x;
 		const dy = current.y - prev.y;
 		const distance = Math.hypot(dx, dy);
 		const step = Math.max(this.brushSize * 0.5, 4);
-		const count = Math.max(1, Math.ceil(distance / step));
-		for (let i = 0; i <= count; i += 1) {
-			const t = i / count;
-			this.renderBrush({
-				shape: this.BRUSH_TYPES.ELLIPSE,
-				x: prev.x + (dx * t),
-				y: prev.y + (dy * t),
-				fill: this.brushOpacity,
-				width: this.brushSize,
-				height: this.brushSize,
-			});
+		if (distance < step) return null;
+		const count = Math.floor(distance / step);
+		let last = null;
+		for (let i = 1; i <= count; i += 1) {
+			const t = (i * step) / distance;
+			last = { x: Math.round(prev.x + (dx * t)), y: Math.round(prev.y + (dy * t)) };
+			this.#stampBrush(last);
 		}
+		return last;
 	}
 
 	/*
@@ -703,14 +778,14 @@ export default class SimplefogLayer extends MaskLayer {
 			return;
 		}
 		this.genericPointer.visible = false;
-		const d = this._getDragBounds(p, e);
+		const d = this._getDragBounds(this.getPositions(p), e);
 		this.boxPreview.visible = true;
 		this.boxPreview.width = d.w;
 		this.boxPreview.height = d.h;
 	}
 
 	_pointerUpBox(p, e) {
-		const d = this._getDragBounds(p, e);
+		const d = this._getDragBounds(this.getPositions(p), e);
 		this.renderBrush({
 			shape: this.BRUSH_TYPES.BOX,
 			x: this.dragStart.x,
@@ -720,36 +795,6 @@ export default class SimplefogLayer extends MaskLayer {
 			fill: this.brushOpacity,
 		});
 		this.boxPreview.visible = false;
-	}
-
-	// --- Throttled partial sync logic ---
-	_startPartialSync() {
-		if (this._partialSyncActive) return;
-		this._partialSyncActive = true;
-		const tick = async () => {
-			if (!this._partialSyncActive) return;
-			await this.commitHistoryPartial();
-			this._partialSyncTimer = setTimeout(tick, this._partialSyncInterval);
-		};
-		tick();
-	}
-
-	_stopPartialSync() {
-		this._partialSyncActive = false;
-		if (this._partialSyncTimer) {
-			clearTimeout(this._partialSyncTimer);
-			this._partialSyncTimer = null;
-		}
-	}
-
-	async commitHistoryPartial() {
-		if (this.historyBuffer.length === 0 || this.lock) return;
-		this.lock = true;
-		try {
-			await appendHistory(canvas.scene, this.getHistoryKey(), this.historyBuffer);
-		} finally {
-			this.lock = false;
-		}
 	}
 
 	/*
@@ -777,13 +822,13 @@ export default class SimplefogLayer extends MaskLayer {
 			return;
 		}
 		this.genericPointer.visible = false;
-		const d = this._getDragBounds(p, e);
+		const d = this._getDragBounds(this.getPositions(p), e);
 		this.ellipsePreview.width = d.w * 2;
 		this.ellipsePreview.height = d.h * 2;
 	}
 
 	_pointerUpEllipse(p, e) {
-		const d = this._getDragBounds(p, e);
+		const d = this._getDragBounds(this.getPositions(p), e);
 		this.renderBrush({
 			shape: this.BRUSH_TYPES.ELLIPSE,
 			x: this.dragStart.x,
@@ -970,63 +1015,37 @@ export default class SimplefogLayer extends MaskLayer {
 
 	_pointerMoveGrid(p) {
 		canvas.interface.grid.clearHighlightLayer("simplefog");
-		if (!canvas.dimensions.sceneRect.contains(p.x, p.y)) return;
-		const { size, type } = canvas.scene.grid;
-		// Square grid
-		if (type === 1) {
-			const { x, y } = canvas.grid.getTopLeftPoint({ x: p.x, y: p.y });
-			canvas.interface.grid.highlightPosition("simplefog", this.highlightConfig(x, y));
-			this.#lastPosition = { x, y };
-			if (this.op) {
-				const coord = `${x},${y}`;
-				if (!this.dupes.includes(coord)) {
-					// Flag cell as drawn in dupes
-					this.dupes.push(coord);
-					this.renderBrush({
-						shape: this.BRUSH_TYPES.BOX,
-						x,
-						y,
-						width: size,
-						height: size,
-						fill: this.brushOpacity,
-					});
-				}
-			}
-		}
-		// Hex Grid
-		else if ([2, 3, 4, 5].includes(type)) {
-			const coords = canvas.grid.getCenterPoint({ x: p.x, y: p.y });
-			const cube = canvas.grid.getCube(coords);
-			const offset = canvas.grid.getOffset(cube);
-			const { x, y } = canvas.grid.getTopLeftPoint(offset);
-			canvas.interface.grid.highlightPosition("simplefog", this.highlightConfig(x, y));
-			this.#lastPosition = { x, y };
-			// If drag operation has started
-			if (this.op) {
-				// Convert pixel coord to hex coord
-				const qr = this.gridLayout.pixelToHex(p).round();
-				const coord = `${qr.q},${qr.r}`;
-				// Check if this grid cell was already drawn
-				if (!this.dupes.includes(coord)) {
-					// Get current grid coord verts
-					const vertices = this.gridLayout.polygonCorners({ q: qr.q, r: qr.r });
-					// Convert to array of individual verts
-					const vertexArray = hexObjsToArr(vertices);
-					// Get the vert coords for the hex
-					this.renderBrush({
-						shape: this.BRUSH_TYPES.POLYGON,
-						vertices: vertexArray,
-						fill: this.brushOpacity,
-					});
-					// Flag cell as drawn in dupes
-					this.dupes.push(coord);
-				}
-			}
+		if (!canvas.dimensions.sceneRect.contains(p.x, p.y) || canvas.grid.isGridless) return;
+		// The grid space under the pointer, as core's grid has it (its size, its hexagons' corners)
+		const offset = canvas.grid.getOffset({ x: p.x, y: p.y });
+		const { x, y } = canvas.grid.getTopLeftPoint(offset);
+		canvas.interface.grid.highlightPosition("simplefog", this.highlightConfig(x, y));
+		this.#lastPosition = { x, y };
+		if (!this.op) return;
+		const cell = `${offset.i},${offset.j}`;
+		if (this.dupes.has(cell)) return;
+		this.dupes.add(cell);
+		if (canvas.grid.isSquare) {
+			this.renderBrush({
+				shape: this.BRUSH_TYPES.BOX,
+				x,
+				y,
+				width: canvas.grid.size,
+				height: canvas.grid.size,
+				fill: this.brushOpacity,
+			});
+		} else {
+			this.renderBrush({
+				shape: this.BRUSH_TYPES.POLYGON,
+				vertices: canvas.grid.getVertices(offset).flatMap((v) => [v.x, v.y]),
+				fill: this.brushOpacity,
+			});
 		}
 	}
 
 	/*
-   * Returns height and width given a pointer coord and event for modifer keys
+   * Returns height and width given a pointer coord and event for modifer keys.
+   * Callers pass the snapped point (getPositions), so both corners keep to the grid.
    */
 	_getDragBounds(p, e) {
 		let h = p.y - this.dragStart.y;
@@ -1040,57 +1059,8 @@ export default class SimplefogLayer extends MaskLayer {
 		return { w, h };
 	}
 
-	/*
-   * Checks grid type, creates a dupe detection matrix & if hex grid init a layout
-   */
+	/** The grid spaces painted in this drag, so each is painted once. */
 	_initGrid() {
-		const { size, type } = canvas.scene.grid;
-		this.dupes = [];
-		if (this.#gridSize === size && this.#gridType === type) return;
-		const legacyHex = !!canvas.scene.flags.core?.legacyHex;
-		const divisor = legacyHex ? 2 : Math.sqrt(3);
-		switch (type) {
-			// Square grid
-			// Pointy Hex Odd
-			case 2:
-				this.gridLayout = new Layout(
-					Layout.pointy,
-					{ x: size / divisor, y: size / divisor },
-					{ x: 0, y: size / divisor }
-				);
-				break;
-				// Pointy Hex Even
-			case 3: {
-				const x = legacyHex ? (Math.sqrt(3) * size) / 4 : size / 2;
-				this.gridLayout = new Layout(
-					Layout.pointy,
-					{ x: size / divisor, y: size / divisor },
-					{ x, y: size / divisor }
-				);
-				break;
-			}
-			// Flat Hex Odd
-			case 4:
-				this.gridLayout = new Layout(
-					Layout.flat,
-					{ x: size / divisor, y: size / divisor },
-					{ x: size / divisor, y: 0 }
-				);
-				break;
-				// Flat Hex Even
-			case 5: {
-				const y = legacyHex ? (Math.sqrt(3) * size) / 4 : size / 2;
-				this.gridLayout = new Layout(
-					Layout.flat,
-					{ x: size / divisor, y: size / divisor },
-					{ x: size / divisor, y }
-				);
-				break;
-			}
-			default:
-				break;
-		}
-		this.#gridType = type;
-		this.#gridSize = size;
+		this.dupes = new Set();
 	}
 }

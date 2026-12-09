@@ -69,8 +69,8 @@ export function createAPI() {
 			if (!isCurrent(context)) return result(context, "skipped", 0, "context-changed");
 			const { layer } = context;
 			if (!layer.getSetting("visible")) return result(context, "skipped", 0, "disabled");
-			// Do not absorb an unfinished manual stroke or its partial history writes.
-			if (layer.lock || layer.op || layer._partialSyncActive || layer.historyBuffer.length) {
+			// Do not absorb an unfinished manual stroke or a history write in progress.
+			if (layer.lock || layer.op || layer.historyBuffer.length) {
 				return result(context, "skipped", 0, "busy");
 			}
 			const polygons = getPolygons()

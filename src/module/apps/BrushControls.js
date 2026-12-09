@@ -14,8 +14,6 @@ export class BrushControls extends HandlebarsApplicationMixin(ApplicationV2) {
 			// minimizable: false
 		},
 		actions: {
-			brushSize: BrushControls.brushSize,
-			brushOpacity: BrushControls.brushOpacity,
 			brushOpacityToggle: BrushControls.brushOpacityToggle
 		},
 	};
@@ -45,10 +43,11 @@ export class BrushControls extends HandlebarsApplicationMixin(ApplicationV2) {
 	/** @inheritDoc */
 	_onRender(context, options) {
 		super._onRender(context, options);
+		// The sliders act when let go
 		this.element.querySelector("input[name='brushSize']")
 			?.addEventListener("change", BrushControls.brushSize.bind(this));
 		this.element.querySelector("input[name='brushOpacity']")
-			.addEventListener("change", BrushControls.brushOpacity.bind(this));
+			?.addEventListener("change", BrushControls.brushOpacity.bind(this));
 	}
 
 	/* -------------------------------------------- */
@@ -67,7 +66,7 @@ export class BrushControls extends HandlebarsApplicationMixin(ApplicationV2) {
 		return {
 			displayContainer,
 			brushSize: canvas.simplefog.brushSize,
-			brushOpacity: game.settings.get("simplefog", "brushOpacity"),
+			brushOpacity: canvas.simplefog.brushOpacityPercent,
 		};
 	}
 
@@ -75,23 +74,16 @@ export class BrushControls extends HandlebarsApplicationMixin(ApplicationV2) {
 
 	static async brushSize(event) {
 		event?.preventDefault();
-		const value = Number(event.target.closest("[data-action]").value);
-		canvas.simplefog.setBrushSize(value);
+		canvas.simplefog.setBrushSize(Number(event.target.value));
 	}
 
 	static async brushOpacity(event) {
 		event.preventDefault();
-		const value = Number(event.target.closest("[data-action]").value);
-		await game.settings.set("simplefog", "brushOpacity", value);
-		canvas.simplefog.setPreviewTint();
-		this.render({ force: true });
+		canvas.simplefog.setBrushOpacity(Number(event.target.value));
 	}
 
 	static async brushOpacityToggle(event, target) {
 		event.preventDefault();
-		const value = Number(event.target.dataset.value);
-		await game.settings.set("simplefog", "brushOpacity", value);
-		canvas.simplefog.setPreviewTint();
-		this.render({ force: true });
+		canvas.simplefog.setBrushOpacity(Number(target.dataset.value));
 	}
 }

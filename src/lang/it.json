@@ -34,9 +34,7 @@
     "gmFogSettings": "Impostazioni nebbia per il GM",
     "gmColorTint": "Colore",
     "gmColorAlpha": "Opacità del colore",
-    "playerFogSettings": "Impostazioni nebbia per i giocatori",
     "playerColorTint": "Colore",
-    "playerColorAlpha": "Opacità del colore",
     "fogImageOverlaySettings": "Immagine sovrapposta alla nebbia",
     "fogImageOverlay": "Immagine",
     "fogImageOverlayNotes": "L'immagine selezionata viene visualizzata sopra o sotto la tinta colore. Deve avere le stesse dimensioni dell'immagine di sfondo della scena.",
@@ -47,19 +45,7 @@
       "4000": "Tinta colore sopra l'immagine sovrapposta",
       "6000": "Immagine sovrapposta sopra la tinta colore"
     },
-    "filterSettings": "Impostazioni filtri",
     "blurEnable": "Abilita sfumatura dei bordi",
-    "blurRadius": "Raggio sfumatura",
-    "blurQuality": "Qualità sfumatura",
-    "blurQualityDesc": "Una qualità maggiore migliora l'aspetto della sfumatura, ma può ridurre le prestazioni.",
-    "transitionSettings": "Impostazioni transizione",
-    "enableTransitions": "Abilita transizioni",
-    "transitionSpeed": "Velocità transizione",
-    "visibilitySettings": "Impostazioni visibilità",
-    "enableAutovis": "Abilita visibilità automatica",
-    "enableForGM": "Abilita per il GM",
-    "enableAutoFog": "Abilita la nebbia automaticamente per le nuove scene",
-    "visThreshold": "Soglia di visibilità",
     "saveAsDef": "Salva come predefinito",
     "sf": "Nebbia di guerra",
     "onoff": "Attiva/Disattiva Nebbia di guerra",
@@ -72,10 +58,7 @@
     "sceneConfig": "Configurazione scena",
     "reset": "Reimposta la Nebbia di guerra",
     "confirmReset": "Sicuro? La nebbia di guerra verrà reimpostata.",
-    "autoFogSettings": "Impostazioni nebbia automatica",
-    "autoFogNotes": "Se abilitato e salvato come predefinito, la nebbia viene applicata automaticamente alla creazione di nuove scene. Seleziona la casella e clicca 'Salva come predefinito' per abilitare o disabilitare.",
     "confirmDisableFog": "Disattivare la Nebbia di guerra per questa scena?",
-    "disableFog": "Disattiva Nebbia di guerra",
-    "autoVisNotes": "Se abilitata, la visibilità automatica mostra o nasconde i token in base all'opacità della nebbia nella loro posizione, secondo la soglia impostata. Il colore del pennello diventa verde o rosso per indicare se un token sarebbe visibile."
+    "disableFog": "Disattiva Nebbia di guerra"
   }
 }

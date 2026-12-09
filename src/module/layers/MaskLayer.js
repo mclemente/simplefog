@@ -7,15 +7,16 @@
 
 import BrushPreview from "./BrushPreview.js";
 import FogColorLayer from "./FogColorLayer.js";
-import { appendHistory } from "../history.js";
+import { appendHistory, historyBatches, readHistory, replaceHistory, undoHistory } from "../history.js";
+
+/** How many brush operations go into the mask per render pass when a history is replayed. */
+const REPLAY_CHUNK = 500;
 
 export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 	constructor() {
 		super();
 		this.lock = false;
 		this.historyBuffer = [];
-		this.pointer = 0;
-		this.gridLayout = {};
 		this.dragStart = { x: 0, y: 0 };
 		this.BRUSH_TYPES = {
 			ELLIPSE: 0,
@@ -24,13 +25,19 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 			POLYGON: 3,
 		};
 
-		// Throttled partial sync state
-		this._partialSyncTimer = null;
-		this._partialSyncInterval = 150;
-		this._partialSyncActive = false;
 		this._activeLevelId = null;
 		this._historyContextVersion = 0;
+		/** Where the operation being drawn is saved: the Scene and level it began on. */
+		this._strokeContext = null;
 		this.settings = game.settings.get("simplefog", "config");
+	}
+
+	/** The ids of the history batches the mask holds, oldest first (see history.js). */
+	#rendered = [];
+
+	/** How many history batches the mask holds. */
+	get pointer() {
+		return this.#rendered.length;
 	}
 
 	getHistoryKey() {
@@ -53,8 +60,17 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 	static get layerOptions() {
 		return foundry.utils.mergeObject(super.layerOptions, {
 			baseClass: MaskLayer,
-			zIndex: game.settings.get("simplefog", "zIndex"),
 		});
+	}
+
+	/**
+	 * The layer's place in the interface group, from the world's setting. Core sets zIndex from this whenever the
+	 * layer is activated or deactivated; the layer sets it at every draw, which a player (who never activates it)
+	 * depends on, and the setting sets it when changed.
+	 * @override
+	 */
+	getZIndex() {
+		return game.settings.get("simplefog", "zIndex");
 	}
 
 	/**
@@ -78,9 +94,19 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		let resolution = 1.0;
 		if (pixels > 16000 ** 2) resolution = 0.25;
 		else if (pixels > 8000 ** 2) resolution = 0.5;
+		// Neither side may exceed what this GPU can hold (often 4096 or 8192 on tablets and older cards): a texture
+		// past it cannot be made, and a mask that samples as empty would show the whole map.
+		resolution = Math.min(resolution, MaskLayer.maxTextureSize() / Math.max(width, height));
 
 		// Create the mask elements
 		return PIXI.RenderTexture.create({ width, height, resolution });
+	}
+
+	/** The largest texture side this client's GPU supports. */
+	static maxTextureSize() {
+		const gl = canvas.app?.renderer?.gl;
+		const size = gl?.getParameter(gl.MAX_TEXTURE_SIZE);
+		return Number.isFinite(size) && (size > 0) ? size : 4096;
 	}
 
 	/**
@@ -89,7 +115,7 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
    */
 
 	getSetting(name) {
-		return canvas.scene.getFlag("simplefog", name) ?? this.settings[name];
+		return canvas.scene?.getFlag("simplefog", name) ?? this.settings[name];
 	}
 
 	/**
@@ -114,77 +140,79 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 	}
 
 	/**
-   * Renders the history stack to the mask
-   * @param history {Array}       A collection of history events
-   * @param start {Number}        The position in the history stack to begin rendering from
-   * @param start {Number}        The position in the history stack to stop rendering
-   * @param fade {Number}         Fade the events in over this many ms, when they follow on from what is drawn
-   */
-	renderStack({
-		history = canvas.scene.getFlag("simplefog", this.getHistoryKey()),
-		start = this.pointer,
-		stop = canvas.scene.getFlag("simplefog", `${this.getHistoryKey()}.pointer`),
-		isInit = false,
-		fade = 0
-	}) {
-		if (!history || !Array.isArray(history.events)) history = { events: [], pointer: 0 };
-		// If history is blank, do nothing
-		if (history === undefined && !isInit) {
-			this.visible = game.settings.get("simplefog", "autoEnableSceneFog");
-			return;
-		}
-		// If history is zero, reset scene fog
-		if (history.events.length === 0) this.resetMask(false);
-		if (start === undefined) start = 0;
-		if (stop === undefined) stop = history.events.length;
-		// If pointer preceeds the stop, reset and start from 0
-		if (stop <= this.pointer) {
-			this.resetMask(false);
-			start = 0;
-		}
-
-		// Render all ops starting from pointer: faded in when asked and they follow on from what is drawn
-		// (an undo or a reset redraws from the start, at once)
-		if (fade > 0 && start === this.pointer && stop > start) {
-			this.fadeIn(history.events.slice(start, stop).flat(), fade);
-		} else {
-			for (let i = start; i < stop; i += 1) {
-				for (let j = 0; j < history.events[i].length; j += 1) {
-					this.renderBrush(history.events[i][j], false);
-				}
-			}
-		}
-		// Update local pointer
-		this.pointer = stop;
-		// Prevent calling update when no lights loaded
-		if (!canvas.sight?.light?.los?.geometry) return;
-		// Update sight layer
-		this.updatePerception();
-	}
-
-	updatePerception() {
-		canvas.perception.update({
-			refreshLighting: true,
-			refreshVision: true,
-			refreshOcclusion: true
-		});
+	 * This level's saved history record (see history.js), and where it was read from when that is the
+	 * pre-Levels record.
+	 * @returns {{record: object|undefined, from?: string}}
+	 */
+	savedHistory() {
+		return readHistory(canvas.scene, this.getHistoryKey());
 	}
 
 	/**
-   * Add buffered history stack to scene flag and clear buffer
-   */
+	 * This level's history batches in force, oldest first.
+	 * @returns {{id: string, ops: object[]}[]}
+	 */
+	activeHistory() {
+		return historyBatches(this.savedHistory().record);
+	}
+
+	/**
+	 * Bring the mask up to date with a history record. When the record only grew since the mask was drawn, only
+	 * its new batches are drawn (faded in when asked); otherwise (an Undo, a reset, another client's batch sorted
+	 * in before one already drawn) the mask is drawn again from fog.
+	 * @param {object} [options]
+	 * @param {object} [options.record]   The record; this level's saved one by default
+	 * @param {number} [options.fade]     Fade new batches in over this many ms
+	 * @param {boolean} [options.full]    Draw the whole record again from fog
+	 */
+	renderHistory({ record = this.savedHistory().record, fade = 0, full = false } = {}) {
+		if (!this.maskTexture) return;
+		const batches = historyBatches(record);
+		const ids = batches.map((b) => b.id);
+		const drawn = this.#rendered;
+		const follows = !full && (drawn.length <= ids.length) && drawn.every((id, i) => id === ids[i]);
+		const ops = batches.slice(follows ? drawn.length : 0).flatMap((b) => b.ops);
+		if (!follows) {
+			this.#dropFades();
+			this.setFill();
+			this.drawOps(ops);
+			// A stroke still being drawn stays on the mask until it is saved
+			this.drawOps(this.historyBuffer);
+		} else if (ops.length) {
+			if (fade > 0) this.fadeIn(ops, fade);
+			else this.drawOps(ops);
+		}
+		this.#rendered = ids;
+	}
+
+	/**
+	 * Draw brush operations into the mask, in order, a chunk per render pass.
+	 * @param {object[]} ops
+	 */
+	drawOps(ops) {
+		for (let i = 0; i < ops.length; i += REPLAY_CHUNK) {
+			const brushes = new PIXI.Container();
+			for (const op of ops.slice(i, i + REPLAY_CHUNK)) brushes.addChild(new BrushPreview(op));
+			this.composite(brushes);
+			brushes.destroy({ children: true });
+		}
+	}
+
+	/**
+	 * Save what has been drawn since the last save as one undoable batch, to the Scene and level the operation
+	 * began on. The Scene update draws it (again, to the same result) and tells every other client.
+	 */
 	async commitHistory() {
 		// Do nothing if no history to be committed, otherwise get history
 		if (this.historyBuffer.length === 0) return;
 		if (this.lock) return;
 		this.lock = true;
 		const count = this.historyBuffer.length;
-		const context = this._getHistoryContext();
-		const buffer = this.historyBuffer;
+		const context = this._strokeContext ?? this._getHistoryContext();
 		try {
-			const history = await appendHistory(context.scene, context.historyKey, buffer);
-			if (this._isHistoryContextCurrent(context)) this.pointer = history.pointer;
-			buffer.splice(0, count);
+			await appendHistory(context.scene, context.historyKey, this.historyBuffer.slice(0, count));
+			this.historyBuffer.splice(0, count);
+			if (!this.historyBuffer.length) this._strokeContext = null;
 		} finally {
 			this.lock = false;
 		}
@@ -195,21 +223,18 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		if (this.lock) throw new Error("Simple Fog history is busy.");
 		this.lock = true;
 		try {
-			const history = await appendHistory(scene, historyKey, events);
-			if (isCurrent()) {
-				// The scene update hook may already have rendered this batch on the GM.
-				if (this.pointer !== history.pointer) this.renderStack({ history, stop: history.pointer });
-				this.updatePerception();
-			}
+			await appendHistory(scene, historyKey, events);
+			// The Scene update has drawn it already, unless the canvas moved on meanwhile
+			if (isCurrent()) this.renderHistory();
 		} finally {
 			this.lock = false;
 		}
 	}
 
 	/**
-   * Resets the mask of the layer
-   * @param save {Boolean} If true, also resets the layer history
-   */
+	 * Resets the mask of the layer
+	 * @param save {Boolean} If true, also resets the layer history
+	 */
 	async resetMask(save = true) {
 		if (!save) {
 			this.setFill();
@@ -219,32 +244,23 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		this.lock = true;
 		const context = this._getHistoryContext();
 		try {
-			await context.scene.setFlag("simplefog", context.historyKey, { events: [], pointer: 0 });
-			if (this._isHistoryContextCurrent(context)) {
-				this.setFill();
-				this.pointer = 0;
-			}
+			await replaceHistory(context.scene, context.historyKey);
+			if (this._isHistoryContextCurrent(context)) this.renderHistory();
 		} finally {
 			this.lock = false;
 		}
 	}
 
-	/**
-   * Resets the mask of the layer
-   * @param save {Boolean} If true, also resets the layer history
-   */
+	/** Reveal the whole Scene: a history of one batch, a box over it. */
 	async blankMask() {
 		if (this.lock) return;
 		this.lock = true;
 		const context = this._getHistoryContext();
 		try {
 			const { x, y, width, height } = this.dimensions;
-			const history = {
-				events: [[{ shape: this.BRUSH_TYPES.BOX, fill: 0x000000, x, y, width, height }]],
-				pointer: 1
-			};
-			await context.scene.setFlag("simplefog", context.historyKey, history);
-			if (this._isHistoryContextCurrent(context)) this.renderStack({ history, start: 0, stop: 1 });
+			const box = { shape: this.BRUSH_TYPES.BOX, fill: 0x000000, x, y, width, height };
+			await replaceHistory(context.scene, context.historyKey, [box]);
+			if (this._isHistoryContextCurrent(context)) this.renderHistory();
 		} finally {
 			this.lock = false;
 		}
@@ -255,11 +271,8 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		this.lock = true;
 		const context = this._getHistoryContext();
 		try {
-			const history = foundry.utils.deepClone(context.scene.getFlag("simplefog", context.historyKey)
-				?? { events: [], pointer: 0 });
-			history.pointer = Math.max(0, this.pointer - 1);
-			await context.scene.setFlag("simplefog", context.historyKey, history);
-			if (this._isHistoryContextCurrent(context)) this.pointer = history.pointer;
+			const undone = await undoHistory(context.scene, context.historyKey);
+			if (undone && this._isHistoryContextCurrent(context)) this.renderHistory();
 			return true;
 		} finally {
 			this.lock = false;
@@ -287,6 +300,7 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
    * @param data {Object}       PIXI Object to be used as brush
    */
 	composite(brush) {
+		if (!this.maskTexture) return;
 		// Anything drawn straight onto the mask lands on what the fades end at
 		this.finishFades();
 		const opt = {
@@ -416,7 +430,13 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 
 	async _tearDown(options) {
 		this.#dropFades();
-		return super._tearDown(options);
+		await super._tearDown(options);
+		// Core destroys the layer's children but not their textures, and PIXI never garbage-collects a render
+		// texture: without this, every canvas draw would leave a canvas-sized texture behind on the GPU.
+		this.maskTexture?.destroy(true);
+		this.maskTexture = null;
+		this.maskSprite = null;
+		this.#rendered = [];
 	}
 
 	/**
@@ -439,18 +459,14 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		const v = canvas.scene.getFlag("simplefog", "visible") ?? false;
 		this.visible = !v;
 		await canvas.scene.setFlag("simplefog", "visible", !v);
-
-		// If first time, set autofog to opposite so it doesn't reapply it.
-		let history = canvas.scene.getFlag("simplefog", this.getHistoryKey());
-
-		if (history === undefined) {
-			await canvas.scene.setFlag("simplefog", "autoFog", !v);
-		}
 	}
 
 	async _draw() {
 		this._historyContextVersion += 1;
 		this.#dropFades();
+		this.#rendered = [];
+		// Core's CanvasLayer#_draw would set this; this layer draws itself
+		this.zIndex = this.getZIndex();
 		const imageAlpha = (game.user.isGM
 			? this.getSetting("fogImageOverlayGMAlpha")
 			: this.getSetting("fogImageOverlayPlayerAlpha")
@@ -469,13 +485,12 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		// The layer is the primary sprite to be displayed
 		this.fogColorLayer = new FogColorLayer(this.dimensions);
 		this.paddingFog = this.#drawPaddingFog();
-		this.setFill();
 
 		// Allow zIndex prop to function for items on this layer
 		this.sortableChildren = true;
 
 		// Render entire history stack
-		this.renderStack({ start: 0, isInit: true });
+		this.renderHistory({ full: true });
 
 		// apply image overlay to fog layer after we renderStack to prevent revealing the map
 		const fogImageOverlayFilePath = this.getSetting("fogImageOverlayFilePath");
