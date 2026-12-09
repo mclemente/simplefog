@@ -295,6 +295,7 @@ export default class SimplefogLayer extends MaskLayer {
 					name: "togglePalette2",
 					title: "CONTROLS.Palette",
 					icon: "fa-solid fa-palette",
+					visible: canvas.simplefog?.visible,
 					active: !!canvas.simplefog?.paletteOpen,
 					toggle: true,
 					order: 2,
@@ -350,6 +351,10 @@ export default class SimplefogLayer extends MaskLayer {
 		if (!this.activeTool) this._changeTool("brush");
 		this.updatePerception();
 		ui.controls.render({ reset: true });
+		if (!this.visible && this.palette) {
+			await this.palette?.close({ animate: false });
+			this.#setPaletteOpen(false);
+		}
 	}
 
 	toggleEraser(active) {
