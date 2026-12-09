@@ -3,13 +3,14 @@
 // - The control's cog opens this Scene's fog configuration, showing the world's defaults;
 // - saving a GM alpha and a player tint there stores them as this Scene's flags (and only what
 //   differs from the defaults), leaves the world setting alone, and redraws the fog with them;
-// - the world's defaults window (Configure Settings) shows the world's values, not this Scene's;
+// - the world's defaults window (Configure Settings) shows the world's values, not this Scene's, and saves
+//   (with no overlay image chosen, a blank path the setting once refused);
 // - Reset in the Scene's window drops the Scene's values, and the fog is drawn with the defaults again;
 // - Save and Reset are one Scene update each: every update redraws the canvas on each other client.
 // - the Assistant GM opacity is a blank number field (the GM opacity), saved as a flag and blanked again.
 // - each Scene's window is its own (its id and title name the Scene; the cog brings an open one forward), its
 //   labels belong to its fields, and saving it while another Scene is viewed leaves the canvas on that Scene.
-// It never saves the world's window, so the world setting stays as it was.
+// The world setting is put back as it was found.
 import { PROBE_TAG, clickTool, fogControl, probe, probeScene, sweep, until, viewScene } from "./lib.mjs";
 
 const p = probe("dev:config", { watchdogMs: 240000 });
@@ -101,6 +102,23 @@ try {
 	await page.waitForSelector(WORLD, { timeout: 10000 });
 	v = await shown(page, WORLD);
 	p.check(Number(v?.gmColorAlpha) === world.gmColorAlpha, "the world's defaults window shows the world's GM alpha, not this Scene's", { shown: v, world });
+
+	// The world's window saves, with no overlay image chosen (a blank path); then the world is put back.
+	const putBack = (a) => page.evaluate(async (a) => {
+		const c = game.settings.get("simplefog", "config");
+		if (c.gmColorAlpha !== a) await game.settings.set("simplefog", "config", { ...c, gmColorAlpha: a });
+	}, a);
+	p.cleanup(() => putBack(world.gmColorAlpha));
+	const changed = world.gmColorAlpha === 55 ? 56 : 55;
+	const overlay = await page.evaluate(() => game.settings.get("simplefog", "config").fogImageOverlayFilePath || "");
+	await setField(page, WORLD, "gmColorAlpha", changed);
+	await page.locator(`${WORLD} button[type="submit"]`).first().click();
+	const worldSaved = await until(page, (a) => game.settings.get("simplefog", "config").gmColorAlpha === a, changed, { timeout: 15000 });
+	p.check(Boolean(worldSaved), `the world's defaults window saves${overlay ? "" : " with no overlay image chosen"}`,
+		await page.evaluate(() => game.settings.get("simplefog", "config").gmColorAlpha));
+	await putBack(world.gmColorAlpha);
+	await until(page, (a) => canvas.ready && game.settings.get("simplefog", "config").gmColorAlpha === a, world.gmColorAlpha, { timeout: 15000 });
+	await page.waitForTimeout(1000);
 	await page.evaluate(() => {
 		for (const app of foundry.applications.instances.values()) if (app.id.startsWith("simplefog-")) app.close({ animate: false });
 	});

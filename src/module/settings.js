@@ -60,6 +60,9 @@ export function registerSettings() {
 				categories: ["IMAGE", "VIDEO"],
 				initial: "",
 				required: false,
+				// No overlay is a blank path: a FilePathField refuses one unless told, and the settings are validated
+				// strictly, so without this the world defaults window could not save with no overlay image chosen
+				blank: true,
 				label: "SIMPLEFOG.fogImageOverlay",
 				hint: "SIMPLEFOG.fogImageOverlayNotes",
 			}),

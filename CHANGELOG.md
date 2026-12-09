@@ -56,7 +56,9 @@ takes that section as the release notes.
   the GM is done.
 - A double-click with the brush logged errors and lost the second dab; with the box or room tool it
   left a preview on screen.
-- Saving the world fog defaults (colour, opacity, blur, overlay) showed nothing until a reload.
+- The world fog defaults window could not be saved unless an overlay image was chosen: Foundry
+  refused the blank image path. Once saved, its changes (colour, opacity, blur, overlay) showed
+  nothing until a reload.
 - The scene fog window, saved after moving to another Scene, switched the canvas back to its own
   Scene. It now saves to its Scene and redraws only when that Scene is in view and something changed.
   The Reset dialog likewise acts only on the Scene it was opened on.
