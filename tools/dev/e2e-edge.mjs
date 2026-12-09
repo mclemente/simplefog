@@ -11,8 +11,17 @@ import { PROBE_TAG, maskAt, probe, probeScene, scaled, screenAt, screenPixel, sw
 const PLAYER = `${PROBE_TAG} Player`;
 const p = probe("dev:edge", { watchdogMs: 300000 });
 
-/** Brightness (mean of r, g, b) along a horizontal line through `y`, from x0 to x1, every `step` px. */
+/** Brightness (mean of r, g, b) along a horizontal line through `y`, from x0 to x1, every `step` px. The line is
+ * centred on screen, where core's Game Paused banner (`#pause`, a spinning emblem over a dark band) would sit across
+ * it: the banner is hidden on this page first, so the readings are the canvas's own. */
 async function profile(page, y, x0, x1, step) {
+	await page.evaluate(() => {
+		if (document.getElementById("probe-no-pause")) return;
+		const style = document.createElement("style");
+		style.id = "probe-no-pause";
+		style.textContent = "#pause { display: none !important; }";
+		document.head.append(style);
+	});
 	await screenAt(page, { x: (x0 + x1) / 2, y });
 	await page.waitForTimeout(scaled(500));
 	const out = [];
