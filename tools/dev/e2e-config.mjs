@@ -4,11 +4,24 @@
 // - saving a GM alpha and a player tint there stores them as this Scene's flags (and only what
 //   differs from the defaults), leaves the world setting alone, and redraws the fog with them;
 // - the world's defaults window (Configure Settings) shows the world's values, not this Scene's;
-// - Reset in the Scene's window drops the Scene's values, and the fog is drawn with the defaults again.
+// - Reset in the Scene's window drops the Scene's values, and the fog is drawn with the defaults again;
+// - Save and Reset are one Scene update each: every update redraws the canvas on each other client.
 // It never saves the world's window, so the world setting stays as it was.
 import { clickTool, fogControl, probe, probeScene, sweep, until } from "./lib.mjs";
 
 const p = probe("dev:config", { watchdogMs: 240000 });
+
+/** Count the viewed Scene's updates from now on (its updateScene hook calls on this client). */
+const countUpdates = (page) => page.evaluate(() => {
+	if (window.__simplefogUpdates) Hooks.off("updateScene", window.__simplefogUpdates.hook);
+	const id = canvas.scene.id;
+	const state = { n: 0 };
+	state.hook = Hooks.on("updateScene", (scene) => {
+		if (scene.id === id) state.n += 1;
+	});
+	window.__simplefogUpdates = state;
+});
+const updates = (page) => page.evaluate(() => window.__simplefogUpdates?.n ?? null);
 
 /** Values shown in a fog configuration window: the inputs whose name ends with each key. */
 const shown = (page, selector) => page.evaluate((selector) => {
@@ -46,6 +59,7 @@ try {
 	let v = await shown(page, SCENE);
 	p.check(Number(v?.gmColorAlpha) === world.gmColorAlpha, "the Scene's fog window opens on the world's GM alpha", { shown: v, world });
 	p.check(await setField(page, SCENE, "gmColorAlpha", 30) && await setField(page, SCENE, "playerColorTint", "#336699"), "the GM alpha and player tint fields can be edited");
+	await countUpdates(page);
 	await page.locator(`${SCENE} button[type="submit"]`).first().click();
 	// The window saves one key per update, in the settings' order, so wait for the last of the two.
 	const flags = await until(page, () => {
@@ -58,6 +72,9 @@ try {
 	p.check(after === world.gmColorAlpha, "the world setting is unchanged", after);
 	const alpha = await until(page, () => canvas.ready && Math.abs((canvas.simplefog.fogColorLayer?.alpha ?? 0) - 0.3) < 0.01 && canvas.simplefog.fogColorLayer.alpha, null, { timeout: 20000 });
 	p.check(Math.abs((alpha || 0) - 0.3) < 0.01, "the fog is redrawn at the Scene's 30% GM alpha", alpha);
+	// The window redraws the canvas after its last write, so every update has landed by now.
+	const saves = await updates(page);
+	p.check(saves === 1, "saving the Scene's fog window is one Scene update", saves);
 
 	// The world's window must not show this Scene's override.
 	const WORLD = "#simplefog-scene-config";
@@ -78,6 +95,7 @@ try {
 	await fogControl(page);
 	await clickTool(page, "sceneConfig");
 	await page.waitForSelector(SCENE, { timeout: 10000 });
+	await countUpdates(page);
 	await page.locator(`${SCENE} button[data-action="reset"]`).first().click();
 	const cleared = await until(page, () => {
 		const f = canvas.scene.flags.simplefog ?? {};
@@ -86,6 +104,8 @@ try {
 	p.check(Boolean(cleared), "Reset drops the Scene's GM alpha and player tint", cleared);
 	const back = await until(page, () => canvas.ready && Math.abs((canvas.simplefog.fogColorLayer?.alpha ?? 0) - 0.6) < 0.01 && canvas.simplefog.fogColorLayer.alpha, null, { timeout: 20000 });
 	p.check(Math.abs((back || 0) - 0.6) < 0.01, "after Reset the fog is drawn at the world's 60% GM alpha again", back);
+	const resets = await updates(page);
+	p.check(resets === 1, "Reset in the Scene's fog window is one Scene update", resets);
 	const visible = await page.evaluate(() => canvas.scene.getFlag("simplefog", "visible"));
 	p.check(visible === true, "Reset leaves the fog switched on (it drops settings, not the Scene's state)", visible);
 } catch(err) {
