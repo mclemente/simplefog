@@ -50,6 +50,10 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		return game.user.isGM ? canvas.dimensions.sceneRect : canvas.dimensions.rect;
 	}
 
+	get isCommitPending() {
+		return this.lock || this.historyBuffer.length > 0;
+	}
+
 	/* -------------------------------------------- */
 	/*  Getters and setters for layer props         */
 	/* -------------------------------------------- */
@@ -145,24 +149,13 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		if (this.lock) return;
 		this.lock = true;
 		const historyKey = this.getHistoryKey();
-		let history = canvas.scene.getFlag("simplefog", historyKey);
-		// If history storage doesnt exist, create it
-		if (!history) {
-			history = {
-				events: [],
-				pointer: 0,
-			};
-		}
-		// If pointer is less than history length (f.x. user undo), truncate history
+		const history = canvas.scene.getFlag("simplefog", historyKey) ?? { events: [], pointer: 0 };
 		history.events = history.events.slice(0, history.pointer);
 		// Push the new history buffer to the scene
 		history.events.push(this.historyBuffer);
 		history.pointer = history.events.length;
-		// Need to unset arrays first, otherwise they get concatenated
-		await canvas.scene.unsetFlag("simplefog", historyKey);
 		await canvas.scene.setFlag("simplefog", historyKey, history);
 		this.pointer = history.pointer;
-		// Clear the history buffer
 		this.historyBuffer = [];
 		this.lock = false;
 	}
@@ -177,7 +170,6 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		// If save, also unset history and reset pointer
 		if (save) {
 			const historyKey = this.getHistoryKey();
-			await canvas.scene.unsetFlag("simplefog", historyKey);
 			await canvas.scene.setFlag("simplefog", historyKey, {
 				events: [],
 				pointer: 0,
@@ -206,7 +198,6 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		const history = canvas.scene.getFlag("simplefog", historyKey) ?? { events: [], pointer: 0 };
 		// Set new pointer & update history
 		history.pointer = Math.max(0, this.pointer - 1);
-		await canvas.scene.unsetFlag("simplefog", historyKey);
 		await canvas.scene.setFlag("simplefog", historyKey, history);
 		this.pointer = history.pointer;
 		return true;

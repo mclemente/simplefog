@@ -395,9 +395,7 @@ export default class SimplefogLayer extends MaskLayer {
 
 	async _onCanvasLevelChange(newLevelId) {
 		if (newLevelId === this._activeLevelId) return;
-		if (this.historyBuffer.length > 0) {
-			await this.commitHistory();
-		}
+		if (this.isCommitPending) await this.commitHistory();
 		this._activeLevelId = newLevelId;
 		if (!this.maskTexture) return;
 		this.pointer = 0;
@@ -487,7 +485,7 @@ export default class SimplefogLayer extends MaskLayer {
 
 	_onClickLeft(e) {
 		// Don't allow new action if history push still in progress
-		if (this.historyBuffer.length > 0) return;
+		if (this.isCommitPending) return;
 		const p = canvas.mousePosition;
 		if (!canvas.dimensions.sceneRect.contains(p.x, p.y)) return;
 		// Round positions to nearest pixel
@@ -523,7 +521,7 @@ export default class SimplefogLayer extends MaskLayer {
 
 	_onClickLeft2(e) {
 		// Don't allow new action if history push still in progress
-		if (this.historyBuffer.length > 0) return;
+		if (this.isCommitPending) return;
 		const p = canvas.mousePosition;
 		if (!canvas.dimensions.sceneRect.contains(p.x, p.y)) return;
 		// Round positions to nearest pixel
@@ -543,7 +541,7 @@ export default class SimplefogLayer extends MaskLayer {
 	}
 
 	_onClickRight(e) {
-		if (this.historyBuffer.length > 0) return;
+		if (this.isCommitPending) return;
 		// Todo: Not sure why this doesnt trigger when drawing ellipse & box
 		if (["box", "ellipse"].includes(this.activeTool)) {
 			this.clearActiveTool();
@@ -611,7 +609,7 @@ export default class SimplefogLayer extends MaskLayer {
 				await new Promise((resolve) => setTimeout(resolve, 10));
 			}
 			// Only commit if there is anything left in the buffer
-			if (this.historyBuffer.length > 0) {
+			if (this.isCommitPending) {
 				await this.commitHistory();
 			}
 			if (this.#suppressHistoryUpdates) {
