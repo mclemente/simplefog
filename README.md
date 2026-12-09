@@ -1,37 +1,14 @@
-![GitHub release](https://img.shields.io/github/release-date/domfortunato/simplefog)
-![GitHub release (latest by SemVer and asset)](https://img.shields.io/github/downloads/domfortunato/simplefog/latest/module.zip)
+![GitHub release](https://img.shields.io/github/release-date/mclemente/simplefog)
+![GitHub release (latest by SemVer and asset)](https://img.shields.io/github/downloads/mclemente/simplefog/latest/module.zip)
+
+[![ko-fi](https://img.shields.io/badge/ko--fi-Support%20Me-red?style=flat-square&logo=ko-fi)](https://ko-fi.com/mclemente)
 
 # Simple Fog
 A module for [FoundryVTT](https://foundryvtt.com) that lets you draw fog of war manually.
 
-This is a fork of [Matheus Clemente's Simple Fog](https://github.com/mclemente/simplefog), with
-fixes of its own and upstream's open pull request #63: see the [changelog](CHANGELOG.md). If you
-like the module, support its author: [![ko-fi](https://img.shields.io/badge/ko--fi-Support%20mclemente-red?style=flat-square&logo=ko-fi)](https://ko-fi.com/mclemente)
-
-## Installing this fork
-
-In Foundry's Add-on Modules, choose Install Module and paste this manifest URL:
-
-```
-https://github.com/domfortunato/simplefog/releases/latest/download/module.json
-```
-
-The module id is still `simplefog`, so the fork installs over the original Simple Fog and every
-scene keeps its fog and its settings.
-
-### Updating, and the original's listing
-
-Foundry's Update button follows the manifest a module was installed from, with one exception: it also
-looks the id up in Foundry's own package listing, where `simplefog` is the original's. If the listing
-ever holds a version above the one installed and above this fork's latest, Update installs the
-original's build over the fork. This fork's releases are numbered above the original's to keep that
-from happening (`npm run release` refuses a version that is not). On a world where it must never
-happen, lock the module in Setup (the padlock beside it under Add-on Modules): a locked package is
-not updated.
-
-After 1.7.0, a Scene's fog history is saved in a new form (each change under its own key, so a stroke
-saves only itself). Older saves are read as they are. Going back afterwards loses the newer changes:
-the original Simple Fog, or this fork up to 1.7.0, shows what was revealed after the update as fog.
+A Scene's fog history is saved one change at a time (each stroke, shape or reveal under its own key,
+so a change saves only itself). Saves from Simple Fog 1.5.10 and earlier are read as they are. Going
+back to 1.5.10 or earlier afterwards shows what was revealed since the update as fog.
 
 ## Feature Overview Video
 Encounter Library did a review of Simple Fog which explains how it works much better than I can, please check it out if you would like an idea how this module works.
@@ -83,9 +60,8 @@ npm ci
 ### build
 
 Builds the code and copies assets into `dist`. It does not install or link the module.
-The source manifest (`src/module.json`) carries the last released version and this fork's
-URLs; `npm run release` bumps the version, and the release workflow writes the versioned
-download URL into the released copy.
+The source manifest's version and URLs are placeholders: the release workflow writes them
+from the release tag.
 
 Only if you intend to link a build, create a `foundryconfig.json` with the installation
 root containing `Data`:
@@ -103,6 +79,9 @@ root containing `Data`:
 npm run-script build
 ```
 
+You don't need `foundryconfig.json` to try a build: copy the contents of `dist` into
+`Data/modules/simplefog` of a Foundry installation.
+
 ### Tests
 
 ```bash
@@ -114,24 +93,22 @@ The automated API tests run on Node 24 without a running Foundry server. See the
 [in-app verification checklist](docs/api.md#verification-before-table-use) before using
 the API at the table.
 
-### release
+### Browser probes
 
-Releases are cut from `master` with one command, after writing the version's notes in
-[CHANGELOG.md](CHANGELOG.md) (its `## Unreleased` heading becomes `## X.Y.Z`):
+`tools/dev` holds end-to-end probes that drive a running Foundry world through Playwright, one
+`npm run dev:<name>` script each (`setup`, `draw`, `players`, `grid`, `config`, `palette`, `touch`,
+`view`, `doors`, `edge`, `lifecycle`):
 
 ```bash
-npm run release 1.6.0 -- --dry-run   # every check and the notes, nothing written
-npm run release 1.6.0
+npx playwright install chromium
+FOUNDRY_URL=http://localhost:30000 npm run dev:draw
 ```
 
-It bumps `src/module.json`, commits, and pushes an annotated tag `v1.6.0` carrying the notes to
-`origin`. `origin` push-mirrors to GitHub, where the Release workflow
-(`.github/workflows/release.yml`) lints, tests, builds and publishes `module.json` and
-`module.zip`; the script starts that run with `gh` once the mirror has carried the tag. Never
-make a tag or a release on GitHub itself: the mirror deletes refs that exist only there.
-
-You don't need `foundryconfig.json` to try a build: copy the contents of `dist` into
-`Data/modules/simplefog` of a Foundry installation.
+Point them at a test world with this module enabled
+(`FOUNDRY_URL=... node tools/dev/settle-world.mjs` enables it) whose Gamemaster user has no
+password: each probe joins as that user, makes its own `[simplefog-probe]` Scene (and, for the
+player checks, a temporary user), checks the saved fog and the mask's pixels, and deletes what it
+made. Never point them at a world in play.
 
 ### build:watch
 
@@ -151,13 +128,12 @@ npm run-script clean
 
 ## Issues
 
-Issues, bugs and feature requests for this fork go to its [Issue Tracker](https://github.com/domfortunato/simplefog/issues).
+Issues, bugs and feature requests go to the [Issue Tracker](https://github.com/mclemente/simplefog/issues).
 
 ## License
 
 This package is under an [MIT license](LICENSE) and the [Foundry Virtual Tabletop Limited License Agreement for module development](https://foundryvtt.com/article/license/).
 
 ## Credit
-- Simple Fog is maintained by [Matheus Clemente](https://github.com/mclemente/simplefog); this repository is a fork of it.
-- The GM fog API and the single-write history saves are CozKun's (upstream pull request #63).
-- Simple Fog is itself a fork of SimpleFog, created by Vance.
+- The GM fog API is CozKun's (pull request #63).
+- This is a fork of SimpleFog, created by Vance.

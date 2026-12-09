@@ -7,7 +7,7 @@
  * key: Foundry merges an object key by key, where it would replace an array whole, resending every stroke
  * the Scene has ever had on every commit.
  *
- * Older saves (this fork up to 1.7.0, and the original) keep their batches in an `events` array, with `pointer`
+ * Older saves (Simple Fog up to 1.5.10) keep their batches in an `events` array, with `pointer`
  * the number of them in force. Those come first and are left as they are; Undo past the newest keyed batch steps
  * their pointer back.
  *
