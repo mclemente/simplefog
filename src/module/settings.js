@@ -126,6 +126,14 @@ export function registerSettings() {
 			integer: true
 		})
 	});
+	game.settings.register("simplefog", "revealOnDoorOpen", {
+		name: "SIMPLEFOG.SETTINGS.revealOnDoorOpen.name",
+		hint: "SIMPLEFOG.SETTINGS.revealOnDoorOpen.hint",
+		scope: "world",
+		config: true,
+		default: false,
+		type: Boolean,
+	});
 	game.settings.register("simplefog", "confirmFogDisable", {
 		name: "SIMPLEFOG.SETTINGS.confirmFogDisable.name",
 		hint: "SIMPLEFOG.SETTINGS.confirmFogDisable.hint",

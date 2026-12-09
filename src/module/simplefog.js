@@ -126,6 +126,19 @@ Hooks.on("preCreateScene", (doc) => {
 	}
 });
 
+// A door opening reveals the room on each side of it, when the world asks for it. The active GM's client does it,
+// whoever opened the door, and only on the Scene that client is viewing: the rooms are worked out from the
+// canvas's walls, as the Room Tool does (open doors bound them). Nothing happens while the Scene's fog is off.
+Hooks.on("updateWall", (wall, changed) => {
+	if (changed.ds !== CONST.WALL_DOOR_STATES.OPEN) return;
+	if (!game.settings.get("simplefog", "revealOnDoorOpen")) return;
+	if (!game.users.activeGM?.isSelf || !canvas.ready || wall.parent !== canvas.scene) return;
+	game.modules.get("simplefog").api.revealDoorSides({ wall }).catch((err) => {
+		// A door on another Level, or a canvas between Levels, is not this client's to reveal.
+		if (!["INVALID_WALL", "NOT_READY"].includes(err?.code)) console.error("Simple Fog | revealing a door's rooms failed:", err);
+	});
+});
+
 Hooks.on("canvasInit", () => {
 	const overlayFile = canvas.simplefog.getSetting("fogImageOverlayFilePath");
 	if (overlayFile) {
