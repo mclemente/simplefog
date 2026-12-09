@@ -322,7 +322,7 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 
 	#maskSizedTexture() {
 		const { width, height } = canvas.dimensions;
-		return PIXI.RenderTexture.create({ width, height, resolution: this.maskTexture.resolution });
+		return PIXI.RenderTexture.create({ width, height, resolution: this.maskTexture.baseTexture.resolution });
 	}
 
 	#renderInto(texture, displayObject, clear = false) {

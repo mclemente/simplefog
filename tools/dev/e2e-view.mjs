@@ -133,11 +133,6 @@ try {
 	p.check(off.active === false && off.layer === false, "Simple Fog switched off in the world: no module, no layer", off);
 	const gOff = await pixels(gm, C, [R, F]);
 	const qOff = await pixels(pl, C, [R, F]);
-	console.log(`  note  module off: Gamemaster ${gOff[0]} / ${gOff[1]}, player ${qOff[0]} / ${qOff[1]}`);
-	p.check(close(g.shown[0], gOff[0], 3) && close(q.shown[0], qOff[0], 3),
-		"where the fog is revealed, both see the map as with the module switched off", { gm: [g.shown[0], gOff[0]], player: [q.shown[0], qOff[0]] });
-	p.check(close(g.bare[1], gOff[1], 3) && close(q.bare[1], qOff[1], 3),
-		"with only the layer hidden, the map is as with the module switched off", { gm: [g.bare[1], gOff[1]], player: [q.bare[1], qOff[1]] });
 	await setModule(gm, true);
 	for (const page of [gm, pl]) {
 		await reload(page);
@@ -145,6 +140,15 @@ try {
 	}
 	const on = await gm.evaluate(() => ({ active: game.modules.get("simplefog")?.active, layer: Boolean(canvas.simplefog?.maskTexture) }));
 	p.check(on.active === true && on.layer === true, "switched on again, the module and its layer are back", on);
+	// On against off, each read the same way: on pages just reloaded, the Scene just viewed.
+	const g2 = await shownAndBare(gm, C, [R, F]);
+	const q2 = await shownAndBare(pl, C, [R, F]);
+	console.log(`  note  module off:          Gamemaster ${gOff[0]} / ${gOff[1]}, player ${qOff[0]} / ${qOff[1]}`);
+	console.log(`  note  module on, reloaded: Gamemaster ${g2.shown[0]} (layer hidden ${g2.bare[0]}) / ${g2.bare[1]}, player ${q2.shown[0]} (layer hidden ${q2.bare[0]}) / ${q2.bare[1]}`);
+	p.check(close(g2.shown[0], gOff[0], 3) && close(q2.shown[0], qOff[0], 3),
+		"where the fog is revealed, both see the map as with the module switched off", { gm: [g2.shown[0], gOff[0]], player: [q2.shown[0], qOff[0]] });
+	p.check(close(g2.bare[1], gOff[1], 3) && close(q2.bare[1], qOff[1], 3),
+		"with only the layer hidden, the map is as with the module switched off", { gm: [g2.bare[1], gOff[1]], player: [q2.bare[1], qOff[1]] });
 
 	// #59: an Assistant GM's opacity, set on this Scene before the Assistant GM views it.
 	await gm.evaluate(() => canvas.scene.setFlag("simplefog", "assistantColorAlpha", 25));

@@ -70,8 +70,9 @@ try {
 	for (const point of [...v, v[0]]) await tapAt(gm, point);
 	s = await untilEvents(gm, 4);
 	const poly = await lastOp(gm);
+	// The saved polygon repeats its first vertex at the end, closing the shape (helpers.js hexObjsToArr).
 	const verts = poly?.vertices ?? [];
-	const matches = verts.length === 8 && v.every((pt, i) => near(verts[2 * i], pt.x) && near(verts[(2 * i) + 1], pt.y));
+	const matches = verts.length === 10 && [...v, v[0]].every((pt, i) => near(verts[2 * i], pt.x) && near(verts[(2 * i) + 1], pt.y));
 	p.check(s.events === 4 && poly?.shape === 3 && matches, "polygon vertices tapped in turn are the polygon's vertices", { events: s.events, shape: poly?.shape, verts, tapped: v });
 	const polyMask = await maskAt(gm, [await P(0.72, 0.65), await P(0.95, 0.65)]);
 	p.check(polyMask?.[0] === CLEAR && polyMask?.[1] === FOG, "the polygon is revealed, and nothing beside it", polyMask);
