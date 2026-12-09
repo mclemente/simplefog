@@ -6,7 +6,7 @@
 // And on a Scene with padding (the margin core adds around the map, which core shades 2.5% black and outlines with
 // a 25%-black line at the map's edge): a reveal that runs past the map's edge leaves a player's padding fogged, so
 // a player sees neither the shade nor the line; the Gamemaster's fog covers only the map, as before.
-import { PROBE_TAG, probe, probeScene, scaled, screenAt, screenPixel, sweep, until, viewScene } from "./lib.mjs";
+import { PROBE_TAG, maskAt, probe, probeScene, scaled, screenAt, screenPixel, sweep, until, viewScene } from "./lib.mjs";
 
 const PLAYER = `${PROBE_TAG} Player`;
 const p = probe("dev:edge", { watchdogMs: 300000 });
@@ -66,8 +66,11 @@ try {
 	}));
 	p.check(setup.tint === 0xffffff && setup.alpha === 1 && setup.blur === true && setup.filters === 1, "the player's fog is opaque white, blurred", setup);
 
-	const on = band(await profile(pl, 750, 740, 860, 2), 800, 40);
-	console.log(`  note  blur on:  map ${on.map}, fog ${on.fog}, darkest ${on.darkest[1]} at x ${on.darkest[0]}`);
+	const lineOn = await profile(pl, 750, 740, 860, 2);
+	const on = band(lineOn, 800, 40);
+	console.log(`  note  blur on:  ${lineOn.filter((_, i) => i % 3 === 0).map(([x, v]) => `${x}:${v}`).join(" ")}`);
+	console.log(`  note  the player's mask at x 760, 840 (y 750): ${await maskAt(pl, [{ x: 760, y: 750 }, { x: 840, y: 750 }])}`);
+	await p.shot(pl, "blur-on");
 	p.check(on.dip <= 3, "with the blur on, the edge is never darker than the map or the fog beside it", on);
 
 	await gm.evaluate(() => canvas.scene.setFlag("simplefog", "blurEnable", false));
@@ -98,11 +101,13 @@ try {
 	p.check(saved?.[0] === r.x - 200, "the reveal is saved as given, padding and all (only what is shown changes)", saved);
 
 	const line = await profile(pl, r.y + 550, r.x - 60, r.x + 60, 2);
+	await p.shot(pl, "padding");
+	console.log(`  note  the player's mask at x ${r.x - 40}, ${r.x + 40}, and the fog point: ${await maskAt(pl, [{ x: r.x - 40, y: r.y + 550 }, { x: r.x + 40, y: r.y + 550 }, { x: r.x + 300, y: r.y + 200 }])}`);
 	const fogRef = await screenPixel(pl, { x: r.x + 300, y: r.y + 200 });
 	const fog = Math.round((fogRef[0] + fogRef[1] + fogRef[2]) / 3);
 	const padding = line.filter(([x]) => x <= r.x - 6);
 	const pad = band(line, r.x, 40);
-	console.log(`  note  across the map's edge (x ${r.x}): ${line.filter((_, i) => i % 3 === 0).map(([x, v]) => `${x}:${v}`).join(" ")}; fog elsewhere ${fog}`);
+	console.log(`  note  across the map's edge (x ${r.x}): ${line.map(([x, v]) => `${x}:${v}`).join(" ")}; fog elsewhere ${fog}`);
 	p.check(padding.every(([, v]) => Math.abs(v - fog) <= 1), "outside the map, the revealed padding shows the player the fog, as the fog elsewhere", { fog, padding });
 	p.check(pad.dip <= 3, "and no line at the map's edge: never darker than the map or the fog beside it", pad);
 	const gmPadding = await gm.evaluate(() => canvas.simplefog.dimensions === canvas.dimensions.sceneRect && !canvas.simplefog.paddingFog);
