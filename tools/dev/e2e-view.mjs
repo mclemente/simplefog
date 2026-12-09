@@ -11,7 +11,7 @@
 //   (upstream issue #59);
 // - with a fade time set, a change the Gamemaster makes fades in on the player's screen, while the
 //   Gamemaster sees it at once; with none, it shows at once (upstream issue #16).
-import { CLEAR, FOG, PROBE_TAG, at, maskAt, probe, probeScene, reload, scaled, screenAt, screenPixel, sweep, until, viewScene } from "./lib.mjs";
+import { CLEAR, FOG, PROBE_TAG, at, fogState, maskAt, probe, probeScene, reload, scaled, screenAt, screenPixel, sweep, until, viewScene } from "./lib.mjs";
 
 const PLAYER = `${PROBE_TAG} Player`;
 const ASSISTANT = `${PROBE_TAG} Assistant`;
@@ -106,7 +106,10 @@ try {
 		return tex && canvas.app.renderer.extract.pixels(tex, new PIXI.Rectangle(pt.x, pt.y, 1, 1))[0] === 0;
 	}, R, { timeout: 20000 });
 	p.check(Boolean(reached), "the reveal reaches the player");
-	p.check((await maskAt(gm, [R, F]))?.join() === `${CLEAR},${FOG}`, "the Gamemaster's mask: R revealed, F fogged");
+	const state = async (page) => ({ mask: await maskAt(page, [R, F]), ...(await fogState(page)) });
+	const before = { gm: await state(gm), player: await state(pl) };
+	p.check(before.gm.mask?.join() === `${CLEAR},${FOG}` && before.player.mask?.join() === `${CLEAR},${FOG}`,
+		"both masks: R revealed, F fogged", before);
 
 	// #27: revealed fog against the layer hidden.
 	const alpha = await gm.evaluate(() => canvas.simplefog.getSetting("gmColorAlpha") / 100);
