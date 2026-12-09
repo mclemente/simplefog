@@ -7,7 +7,11 @@
     "clean:link": "gulp link --clean",
     "lint": "eslint --ext .js,.cjs,.mjs .",
     "lint:fix": "eslint --ext .js,.cjs,.mjs --fix .",
-    "postinstall": "husky install"
+    "postinstall": "husky install",
+    "dev:setup": "node tools/dev/e2e-setup.mjs",
+    "dev:draw": "node tools/dev/e2e-draw.mjs",
+    "dev:players": "node tools/dev/e2e-players.mjs",
+    "dev:grid": "node tools/dev/e2e-grid.mjs"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.3.5",
@@ -22,6 +26,7 @@
     "gulp-sourcemaps": "^3.0.0",
     "husky": "^8.0.3",
     "lint-staged": "^17.0.7",
+    "playwright": "1.61.1",
     "rollup": "^2.79.1",
     "vinyl-buffer": "^1.0.1",
     "vinyl-source-stream": "^2.0.0",

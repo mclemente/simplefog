@@ -30,3 +30,6 @@ dist
 
 # Junit results
 junit.xml
+
+# Probe screenshots and output
+tools/dev/out

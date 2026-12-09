@@ -271,4 +271,13 @@ module.exports = defineConfig([{
 			...globals.node,
 		},
 	},
+}, {
+	// The browser probes run in Node and drive pages, whose functions (page.evaluate) run in the browser.
+	files: ["tools/**/*.mjs"],
+
+	languageOptions: {
+		globals: {
+			...globals.node,
+		},
+	},
 }]);
