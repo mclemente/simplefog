@@ -14,6 +14,10 @@
 				"label": "Configure Fog Configuration",
 				"hint": "Configure settings that get used by all scenes that don't have a specific fog configuration."
 			},
+			"fadeDuration": {
+				"name": "Fade Fog Changes (ms)",
+				"hint": "Fog a GM reveals or hides fades in over this many milliseconds on everyone else's screen, players and other GMs alike. The GM who makes the change sees it at once. 0 shows every change at once."
+			},
 			"confirmFogDisable": {
 				"name": "Confirm Disabling of Scene Simple Fog",
 				"hint": "When enabled, a confirmation dialog will be displayed before Simple Fog can be toggled off for a scene"

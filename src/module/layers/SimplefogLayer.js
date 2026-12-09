@@ -377,7 +377,9 @@ export default class SimplefogLayer extends MaskLayer {
 			const history = canvas.scene.getFlag("simplefog", historyKey);
 			if (history === undefined) return;
 			const stop = canvas.scene.getFlag("simplefog", `${historyKey}.pointer`);
-			canvas.simplefog.renderStack({ history, stop });
+			// Someone else's change fades in when the world asks for it; your own shows at once
+			const fade = userId === game.user.id ? 0 : game.settings.get("simplefog", "fadeDuration");
+			canvas.simplefog.renderStack({ history, stop, fade });
 			this.updatePerception();
 		} else if (
 			scene.id === canvas.scene.id
