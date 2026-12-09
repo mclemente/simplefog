@@ -28,6 +28,7 @@
 import { chromium } from "playwright";
 import fs from "node:fs";
 import path from "node:path";
+import zlib from "node:zlib";
 
 export const FOUNDRY_URL = (process.env.FOUNDRY_URL ?? "").replace(/\/$/, "");
 if (!FOUNDRY_URL) {
@@ -104,9 +105,9 @@ export function probe(label, { watchdogMs = 300000 } = {}) {
 	}, ms);
 	timer.unref();
 
-	async function newPage(pageErrors = errors) {
+	async function newPage(pageErrors = errors, contextOptions = {}) {
 		browser ??= await chromium.launch();
-		const page = await (await browser.newContext({ viewport: VIEWPORT })).newPage();
+		const page = await (await browser.newContext({ viewport: VIEWPORT, ...contextOptions })).newPage();
 		await page.addInitScript(armCompatibility, `/modules/${MODULE_ID}/`);
 		watchPage(page, pageErrors, warnings);
 		pages.push(page);
@@ -119,9 +120,12 @@ export function probe(label, { watchdogMs = 300000 } = {}) {
 		warnings,
 		/** Something to undo however the probe ends; run last-registered first. */
 		cleanup: (fn) => cleanups.push(fn),
-		/** A browser page joined to the world as the Gamemaster, watched for errors. */
-		async gmPage() {
-			const page = await newPage();
+		/**
+		 * A browser page joined to the world as the Gamemaster, watched for errors. `context` goes to the
+		 * page's browser context: { hasTouch: true } is a touch screen, the way Chrome on Android runs.
+		 */
+		async gmPage({ context } = {}) {
+			const page = await newPage(errors, context);
 			await joinAs(page);
 			return page;
 		},
@@ -129,8 +133,8 @@ export function probe(label, { watchdogMs = 300000 } = {}) {
 		 * Another page, in its own browser context (its own session), joined as the named user. Its console
 		 * errors go to `errorsOut` when given (a probe that checks them itself), else to the probe's own list.
 		 */
-		async pageAs(name, { errorsOut } = {}) {
-			const page = await newPage(errorsOut ?? errors);
+		async pageAs(name, { errorsOut, context } = {}) {
+			const page = await newPage(errorsOut ?? errors, context);
 			await joinAs(page, name);
 			// Log this user out before anything deletes it. A probe's temporary user is deleted by a cleanup
 			// registered before this page opened, and cleanups run last-first, so this runs ahead of it: close
@@ -427,6 +431,83 @@ export async function dragThrough(page, points, { button = "left" } = {}) {
 	await page.waitForTimeout(120);
 	await page.mouse.up({ button });
 	await page.waitForTimeout(scaled(600));
+}
+
+/**
+ * Touch input the way a tablet's browser gets it, through Chrome DevTools' Input.dispatchTouchEvent: the
+ * browser turns it into pointer events of pointerType "touch", with no pointer move ahead of the
+ * pointerdown (a finger does not hover). The page's context needs { hasTouch: true }.
+ */
+async function touch(page, type, point) {
+	page.__cdp ??= await page.context().newCDPSession(page);
+	await page.__cdp.send("Input.dispatchTouchEvent", {
+		type, touchPoints: type === "touchEnd" ? [] : [{ x: Math.round(point.x), y: Math.round(point.y), id: 1 }]
+	});
+}
+
+/** A finger's tap at a canvas point. */
+export async function tapAt(page, point) {
+	await onProbeScene(page);
+	const c = await screenAt(page, point);
+	await touch(page, "touchStart", c);
+	await page.waitForTimeout(60);
+	await touch(page, "touchEnd");
+	await page.waitForTimeout(scaled(300));
+}
+
+/** A finger dragged through canvas points, in small steps. All points must fit on screen. */
+export async function touchThrough(page, points) {
+	await onProbeScene(page);
+	const middle = { x: points.reduce((s, p) => s + p.x, 0) / points.length, y: points.reduce((s, p) => s + p.y, 0) / points.length };
+	await screenAt(page, middle);
+	const screen = await page.evaluate((list) => list.map((p) => canvas.clientCoordinatesFromCanvas(p)), points);
+	await touch(page, "touchStart", screen[0]);
+	await page.waitForTimeout(80);
+	let last = screen[0];
+	for (const point of screen.slice(1)) {
+		for (let i = 1; i <= 12; i++) {
+			await touch(page, "touchMove", { x: last.x + ((point.x - last.x) * i / 12), y: last.y + ((point.y - last.y) * i / 12) });
+			await page.waitForTimeout(16);
+		}
+		last = point;
+		await page.waitForTimeout(100);
+	}
+	await touch(page, "touchEnd");
+	await page.waitForTimeout(scaled(600));
+}
+
+/**
+ * The colour on screen at a canvas point, [r, g, b]: a 1x1 screenshot, so it is what the user is shown
+ * after everything is composited (the map, lighting, Simple Fog's layer). Does not pan.
+ */
+export async function screenPixel(page, point) {
+	const c = await page.evaluate((p) => canvas.clientCoordinatesFromCanvas(p), point);
+	const png = await page.screenshot({ clip: { x: Math.round(c.x), y: Math.round(c.y), width: 1, height: 1 } });
+	return pngFirstPixel(png);
+}
+
+/**
+ * The first pixel of a PNG, [r, g, b]. The first pixel of the first row has nothing above or to the left, so
+ * every PNG row filter leaves it as stored: no unfiltering is needed. 8-bit RGB or RGBA (what Chromium writes).
+ */
+export function pngFirstPixel(buf) {
+	let off = 8;
+	let colorType = null;
+	const idat = [];
+	while (off < buf.length) {
+		const len = buf.readUInt32BE(off);
+		const type = buf.toString("ascii", off + 4, off + 8);
+		const data = buf.subarray(off + 8, off + 8 + len);
+		if (type === "IHDR") {
+			if (data[8] !== 8) throw new Error(`a ${data[8]}-bit PNG: expected 8-bit`);
+			colorType = data[9];
+		} else if (type === "IDAT") idat.push(data);
+		else if (type === "IEND") break;
+		off += 12 + len;
+	}
+	if (colorType !== 2 && colorType !== 6) throw new Error(`PNG colour type ${colorType}: expected RGB or RGBA`);
+	const raw = zlib.inflateSync(Buffer.concat(idat));
+	return [raw[1], raw[2], raw[3]];
 }
 
 /** The canvas point at a fraction of the Scene's rectangle: at(0.5, 0.5) is its centre. */
