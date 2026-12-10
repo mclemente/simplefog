@@ -32,6 +32,7 @@ module.exports = defineConfig([{
 			Color: false,
 			InteractionLayer: false,
 			PointSourcePolygon: false,
+			_del: false,
 			_loc: false
 		},
 	},

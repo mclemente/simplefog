@@ -15,8 +15,7 @@ export class BrushControls extends HandlebarsApplicationMixin(ApplicationV2) {
 		},
 		actions: {
 			brushSize: BrushControls.brushSize,
-			brushOpacity: BrushControls.brushOpacity,
-			brushOpacityToggle: BrushControls.brushOpacityToggle
+			brushOpacity: BrushControls.brushOpacity
 		},
 	};
 
@@ -75,21 +74,12 @@ export class BrushControls extends HandlebarsApplicationMixin(ApplicationV2) {
 
 	static async brushSize(event) {
 		event?.preventDefault();
-		const value = Number(event.target.closest("[data-action]").value);
-		canvas.simplefog.setBrushSize(value);
+		canvas.simplefog.setBrushSize(Number(event.target.value));
 	}
 
 	static async brushOpacity(event) {
 		event.preventDefault();
-		const value = Number(event.target.closest("[data-action]").value);
-		await game.settings.set("simplefog", "brushOpacity", value);
-		canvas.simplefog.setPreviewTint();
-		this.render({ force: true });
-	}
-
-	static async brushOpacityToggle(event, target) {
-		event.preventDefault();
-		const value = Number(event.target.dataset.value);
+		const value = Number(event.target.dataset?.value ?? event.target.value);
 		await game.settings.set("simplefog", "brushOpacity", value);
 		canvas.simplefog.setPreviewTint();
 		this.render({ force: true });

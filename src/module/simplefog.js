@@ -116,9 +116,9 @@ Hooks.once("ready", async () => {
 	canvas.simplefog.updatePerception();
 });
 
-Hooks.on("createScene", (doc, options, userId) => {
-	if (game.settings.get("simplefog", "autoEnableSceneFog")) {
-		doc.setFlag("simplefog", "visible", true);
+Hooks.on("preCreateScene", (doc, options, userId) => {
+	if (game.settings.get("simplefog", "autoEnableSceneFog") && !foundry.utils.hasProperty(doc, "flags.simplefog.visible")) {
+		doc.updateSource({ "flags.simplefog.visible": true  });
 	}
 });
 

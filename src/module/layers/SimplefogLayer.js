@@ -98,8 +98,6 @@ export default class SimplefogLayer extends MaskLayer {
 
 	#brushPrev;
 
-	#suppressHistoryUpdates = false;
-
 	#previewTint = 0xff0000;
 
 	#rightclick;
@@ -376,7 +374,6 @@ export default class SimplefogLayer extends MaskLayer {
 		if (!scene._view) return;
 		const historyKey = this.getHistoryKey();
 		if (foundry.utils.hasProperty(changed, `flags.simplefog.${historyKey}`)) {
-			if (this.#suppressHistoryUpdates) return;
 			const history = canvas.scene.getFlag("simplefog", historyKey);
 			if (history === undefined) return;
 			const stop = canvas.scene.getFlag("simplefog", `${historyKey}.pointer`);
@@ -431,6 +428,16 @@ export default class SimplefogLayer extends MaskLayer {
 		}
 	}
 
+	/**
+	 * The canvas point a pointer event happened at, rounded to whole pixels.
+	 * @param {PIXI.FederatedPointerEvent} [e]
+	 * @returns {{x: number, y: number}}
+	 */
+	getMousePosition(e) {
+		const p = e?.getLocalPosition?.(canvas.stage) ?? canvas.mousePosition;
+		return { x: Math.round(p.x), y: Math.round(p.y) };
+	}
+
 	highlightConfig(x, y) {
 		return { x, y, color: this.#previewTint, alpha: 0.4 };
 	}
@@ -479,9 +486,6 @@ export default class SimplefogLayer extends MaskLayer {
 		if (this.activeTool !== "brush") {
 			this.op = false;
 		}
-		if (this.#suppressHistoryUpdates) {
-			this.#suppressHistoryUpdates = false;
-		}
 		if (this.activeTool === "room") {
 			canvas.walls.objects.visible = false;
 			canvas.walls.placeables.forEach((l) => l.renderFlags.set({ refreshState: true }));
@@ -491,19 +495,17 @@ export default class SimplefogLayer extends MaskLayer {
 	_onClickLeft(e) {
 		// Don't allow new action if history push still in progress
 		if (this.isCommitPending) return;
-		const p = canvas.mousePosition;
+		const p = this.getMousePosition(e);
 		if (!canvas.dimensions.sceneRect.contains(p.x, p.y)) return;
-		// Round positions to nearest pixel
-		p.x = Math.round(p.x);
-		p.y = Math.round(p.y);
-		this.op = true;
+		if (!["polygon", "room"].includes(this.activeTool)) this.op = this.activeTool;
+		else this.op = true;
 		// Check active tool
 		switch (this.activeTool) {
 			case "brush":
 				this._pointerDownBrush(p);
 				break;
 			case "grid":
-				this._pointerDownGrid();
+				this._initGrid();
 				break;
 			case "box":
 				this._pointerDownBox(p);
@@ -527,11 +529,8 @@ export default class SimplefogLayer extends MaskLayer {
 	_onClickLeft2(e) {
 		// Don't allow new action if history push still in progress
 		if (this.isCommitPending) return;
-		const p = canvas.mousePosition;
+		const p = this.getMousePosition(e);
 		if (!canvas.dimensions.sceneRect.contains(p.x, p.y)) return;
-		// Round positions to nearest pixel
-		p.x = Math.round(p.x);
-		p.y = Math.round(p.y);
 		this.op = true;
 		// Check active tool
 		switch (this.activeTool) {
@@ -553,12 +552,52 @@ export default class SimplefogLayer extends MaskLayer {
 		} else if (this.activeTool === "polygon") this.#rightclick = true;
 	}
 
+	_onDragLeftCancel(e) {
+		return this._endOperation(e, { cancel: true });
+	}
+
+	/**
+	 * End the operation in progress: draw what a release draws (unless cancelled), then save what was drawn as
+	 * one batch. Safe to call when nothing is in progress, and when called again for the same release.
+	 * @param {PIXI.FederatedPointerEvent|null} e
+	 * @param {object} [options]
+	 * @param {boolean} [options.cancel=false]   Draw nothing more: hide the shape being dragged
+	 */
+	async _endOperation(e, { cancel = false } = {}) {
+		// Translate click to canvas position
+		const p = this.getMousePosition(e);
+		switch (this.op) {
+			case "box":
+				if (cancel) this.boxPreview.visible = false;
+				else this._pointerUpBox(p, e);
+				break;
+			case "ellipse":
+				if (cancel) this.ellipsePreview.visible = false;
+				else this._pointerUpEllipse(p, e);
+				break;
+			case "room":
+				if (cancel) {
+					this.polygonPreview.clear();
+					this.polygonPreview.visible = false;
+				} else this._pointerUpRoom(p, e);
+				break;
+			default: // Do nothing
+				break;
+		}
+		// Reset operation
+		this.op = false;
+		this.#brushPrev = null;
+		// Wait for any in-progress partial sync to finish
+		while (this.lock) {
+			await new Promise((resolve) => setTimeout(resolve, 10));
+		}
+		// Only commit if there is anything left in the buffer
+		if (this.isCommitPending) await this.commitHistory();
+	}
+
 	_pointerMove(e) {
 		// Get mouse position translated to canvas coords
-		const p = canvas.mousePosition;
-		// Round positions to nearest pixel
-		p.x = Math.round(p.x);
-		p.y = Math.round(p.y);
+		const p = this.getMousePosition(e);
 		switch (this.activeTool) {
 			case "brush":
 				this._pointerMoveBrush(p);
@@ -586,39 +625,8 @@ export default class SimplefogLayer extends MaskLayer {
 
 	async _pointerUp(e) {
 		if (e.data.button === 0) {
-			// Translate click to canvas position
-			const p = canvas.mousePosition;
-			// Round positions to nearest pixel
-			p.x = Math.round(p.x);
-			p.y = Math.round(p.y);
-			switch (this.op) {
-				case "box":
-					this._pointerUpBox(p, e);
-					break;
-				case "ellipse":
-					this._pointerUpEllipse(p, e);
-					break;
-				case "room":
-					this._pointerUpRoom(p, e);
-					break;
-				default: // Do nothing
-					break;
-			}
-			// Reset operation
-			this.op = false;
-			this.#brushPrev = null;
-			// Wait for any in-progress partial sync to finish
-			while (this.lock) {
-				await new Promise((resolve) => setTimeout(resolve, 10));
-			}
-			// Only commit if there is anything left in the buffer
-			if (this.isCommitPending) {
-				await this.commitHistory();
-			}
-			if (this.#suppressHistoryUpdates) {
-				this.#suppressHistoryUpdates = false;
-				this.updatePerception();
-			}
+			if (!this.op) return;
+			await this._endOperation(e);
 		} else if (e.data.button === 2) {
 			if (this.activeTool === "polygon" && this.#rightclick) {
 				this.clearActiveTool();
@@ -626,14 +634,13 @@ export default class SimplefogLayer extends MaskLayer {
 		}
 	}
 
-	/**
-   * Brush Tool
-   */
+	/* -------------------------------------------- */
+	/*  Brush Tool						            */
+	/* -------------------------------------------- */
+
 	_pointerDownBrush(p) {
-		// Always allow starting a new brush operation
-		this.op = true;
 		this.#brushPrev = { x: p.x, y: p.y };
-		this.#suppressHistoryUpdates = true;
+		this.#stampBrush(this.#brushPrev)
 	}
 
 	_pointerMoveBrush(p) {
@@ -662,24 +669,27 @@ export default class SimplefogLayer extends MaskLayer {
 		const count = Math.max(1, Math.ceil(distance / step));
 		for (let i = 0; i <= count; i += 1) {
 			const t = i / count;
-			this.renderBrush({
-				shape: this.BRUSH_TYPES.ELLIPSE,
-				x: prev.x + (dx * t),
-				y: prev.y + (dy * t),
-				fill: this.brushOpacity,
-				width: this.brushSize,
-				height: this.brushSize,
-			});
+			this.#stampBrush({ x: prev.x + (dx * t), y:  prev.y + (dy * t) })
 		}
 	}
 
-	/*
-   * Box Tool
-   */
+	#stampBrush({ x, y }) {
+		this.renderBrush({
+			shape: this.BRUSH_TYPES.ELLIPSE,
+			x: Math.round(x),
+			y: Math.round(y),
+			fill: this.brushOpacity,
+			width: this.brushSize,
+			height: this.brushSize,
+		});
+	}
+
+	/* -------------------------------------------- */
+	/*  Box Tool					                */
+	/* -------------------------------------------- */
+
 	_pointerDownBox(p) {
 		const { x, y } = this.getPositions(p);
-		// Set active drag operation
-		this.op = "box";
 		// Set drag start coords
 		this.dragStart.x = x;
 		this.dragStart.y = y;
@@ -717,13 +727,12 @@ export default class SimplefogLayer extends MaskLayer {
 		this.boxPreview.visible = false;
 	}
 
-	/*
-   * Ellipse Tool
-   */
+	/* -------------------------------------------- */
+	/*  Ellipse Tool					            */
+	/* -------------------------------------------- */
+
 	_pointerDownEllipse(p) {
 		const { x, y } = this.getPositions(p);
-		// Set active drag operation
-		this.op = "ellipse";
 		// Set drag start coords
 		this.dragStart.x = x;
 		this.dragStart.y = y;
@@ -760,9 +769,10 @@ export default class SimplefogLayer extends MaskLayer {
 		this.ellipsePreview.visible = false;
 	}
 
-	/*
-   * Polygon Tool
-   */
+	/* -------------------------------------------- */
+	/*  Polygon Tool					            */
+	/* -------------------------------------------- */
+
 	_pointerDownPolygon(p) {
 		if (!this.polygon) this.polygon = [];
 		const { x, y } = this.getPositions(p);
@@ -868,6 +878,10 @@ export default class SimplefogLayer extends MaskLayer {
 		this.polygonPreview.lineTo(x, y);
 	}
 
+	/* -------------------------------------------- */
+	/*  Room Tool						            */
+	/* -------------------------------------------- */
+
 	_pointerUpRoom(p, e) {
 		if (this.roomExpand) return;
 		this.genericPointer.visible = true;
@@ -919,23 +933,17 @@ export default class SimplefogLayer extends MaskLayer {
 	}
 
 	_getRoomVertices(p, e) {
-		const { x, y } = !this.roomExpand ? this.polygonOrigin : canvas.mousePosition;
-		const origin = { x, y };
+		const { x, y } = !this.roomExpand ? this.polygonOrigin : p;
 		const radius = !this.roomExpand ? Math.max(Math.abs(p.x - x), Math.abs(p.y - y)) : null;
 		const sceneRect = canvas.dimensions.sceneRect;
 		if (p.x < sceneRect.left || p.x > sceneRect.right || p.y < sceneRect.top || p.y > sceneRect.bottom) return [];
-		const sweep = CWSPNoDoors.create(origin, { type: "sight", edgeTypes: { innerBounds: { mode: 2 } }, radius, shiftKey: e?.shiftKey });
+		const sweep = CWSPNoDoors.create({ x, y }, { type: "sight", edgeTypes: { innerBounds: { mode: 2 } }, radius, shiftKey: e?.shiftKey });
 		return Array.from(sweep.points);
 	}
 
-	/**
-   * Grid Tool
-   */
-	_pointerDownGrid() {
-		// Set active drag operation
-		this.op = "grid";
-		this._initGrid();
-	}
+	/* -------------------------------------------- */
+	/*  Grid Tool						            */
+	/* -------------------------------------------- */
 
 	_pointerMoveGrid(p) {
 		canvas.interface.grid.clearHighlightLayer("simplefog");
