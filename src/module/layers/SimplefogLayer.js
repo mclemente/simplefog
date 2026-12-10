@@ -355,12 +355,9 @@ export default class SimplefogLayer extends MaskLayer {
 	async toggle() {
 		await super.toggle();
 		if (!this.activeTool) this._changeTool("brush");
-		this.updatePerception();
-		ui.controls.render({ reset: true });
-		if (!this.visible && this.palette) {
-			await this.palette?.close({ animate: false });
-			this.#setPaletteOpen(false);
-		}
+		await ui.controls.render({ reset: true });
+		if (this.visible) await this.togglePlaceablePalette();
+		else this.palette?.close({ animate: false });
 	}
 
 	toggleEraser(active) {
@@ -380,20 +377,8 @@ export default class SimplefogLayer extends MaskLayer {
 	_updateScene(scene, changed, data, userId) {
 		// Check if update applies to current viewed scene
 		if (!scene._view) return;
-		const historyKey = this.getHistoryKey();
-		if (foundry.utils.hasProperty(changed, `flags.simplefog.${historyKey}`)) {
-			const history = canvas.scene.getFlag("simplefog", historyKey);
-			if (history === undefined) return;
-			const stop = canvas.scene.getFlag("simplefog", `${historyKey}.pointer`);
-			canvas.simplefog.renderStack({ history, stop });
-			this.updatePerception();
-		} else if (
-			scene.id === canvas.scene.id
-			&& game.user.id !== userId
-			&& foundry.utils.hasProperty(changed, "flags.simplefog")
-		) {
-			this.updatePerception();
-			canvas.draw(scene);
+		if (foundry.utils.hasProperty(changed, `flags.simplefog.${this.historyKey}`)) {
+			this.renderHistory();
 		} else if (
 			game.user.isGM
 			&& this.activeTool === "grid"
@@ -407,10 +392,7 @@ export default class SimplefogLayer extends MaskLayer {
 		if (newLevelId === this._activeLevelId) return;
 		if (this.isCommitPending) await this.commitHistory();
 		this._activeLevelId = newLevelId;
-		if (!this.maskTexture) return;
-		this.pointer = 0;
-		this.resetMask(false);
-		this.renderStack({ start: 0, isInit: true });
+		this.renderHistory({ full: true });
 	}
 
 	/**

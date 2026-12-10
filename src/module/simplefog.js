@@ -111,9 +111,6 @@ Hooks.once("ready", async () => {
 	if (game.settings.get("simplefog", "previewPlayerVision") && game.user.isGM) {
 		Hooks.on("controlToken", controlToken);
 	}
-	if (!canvas.ready) return;
-	canvas.simplefog.zIndex = game.settings.get("simplefog", "zIndex");
-	canvas.simplefog.updatePerception();
 });
 
 Hooks.on("preCreateScene", (doc, options, userId) => {

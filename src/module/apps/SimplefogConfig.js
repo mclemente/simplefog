@@ -109,10 +109,6 @@ export default class SimplefogConfig extends HandlebarsApplicationMixin(Applicat
 		} else {
 			await game.settings.set("simplefog", "config", settings);
 		}
-
-		// Update sight layer
-		canvas.simplefog.updatePerception();
-		if (this.scene) await canvas.draw(this.scene);
 	}
 
 	static async #reset() {
