@@ -8,6 +8,32 @@
 			"hide": "Hide",
 			"reveal": "Reveal"
 		},
+		"KEYBINDINGS": {
+			"swap": {
+				"name": "Swap to Simple Fog's Controls",
+				"hint": "Toggles between the Token and Simple Fog layers."
+			},
+			"opacity": {
+				"name": "Toggle Opacity",
+				"hint": "Toggles the Brush Opacity's bar between Reveal/Hide. Only works while editing Simple Fog's layer."
+			},
+			"brushReduce": {
+				"name": "Reduce Brush Size",
+				"hint": "Only works while the Brush is selected."
+			},
+			"brushIncrease": {
+				"name": "Increase Brush Size",
+				"hint": "Only works while the Brush is selected."
+			},
+			"forceShape": {
+				"name": "Draw Square/Circle Shape (Hold)",
+				"hint": "Forces the width and height of the Rectangle and Ellipse tools to be the same."
+			},
+			"passThroughDoors": {
+				"name": "Pass Through Open Doors (Hold)",
+				"hint": "Room Tool's drawing passes through open doors."
+			}
+		},
 		"SETTINGS": {
 			"config": {
 				"name": "Default Fog Configuration",
@@ -24,7 +50,7 @@
 			},
 			"previewPlayerVision": {
 				"name": "Preview Player Vision",
-				"hint": "Selecting a player-owned token will preview the canvas as if seem by a player."
+				"hint": "Selecting a player-owned token will preview the canvas as if seen by a player."
 			},
 			"zIndex": {
 				"name": "Z-Index",
@@ -37,12 +63,10 @@
 				}
 			}
 		},
-
 		"gmFogSettings": "Fog Settings",
 		"gmColorTint": "GM Background Color",
 		"gmColorAlpha": "GM Background Opacity",
 		"playerColorTint": "Player Background Color",
-
 		"fogImageOverlaySettings": "Overlay Image",
 		"fogImageOverlay": "Image",
 		"fogImageOverlayNotes": "Selected image will display above/below the tint color. This image should be the same height and width of the scene background image.",
@@ -53,12 +77,10 @@
 			"4000": "Color Tint Above Overlay Image",
 			"6000": "Overlay Image Above Color Tint"
 		},
-
 		"blurEnable": "Enable Blur",
 		"saveAsDef": "Save as Default",
 		"sf": "Simple Fog",
 		"onoff": "Enable/Disable Simple Fog",
-
 		"brushTool": "Brush Tool",
 		"gridTool": "Grid Tool",
 		"roomTool": "Room Tool",
@@ -69,11 +91,11 @@
 		"expand": "Expand to Room Size",
 		"sceneConfig": "Scene Configuration",
 		"reset": "Reset Simple Fog",
+		"resetAction": "Reset",
+		"blank": "Blank",
 		"confirmReset": "Are you sure? Fog of war will be reset.",
-
 		"confirmDisableFog": "Are you sure you want to toggle off Simple Fog for this scene?",
 		"disableFog": "Disable Simple Fog",
-
 		"autoVisNotes": "When enabled, Automatic Visibility will show/hide tokens based on fog opacity level at their location based on the threshold setting. Brush color changes to green/red to indicate whether a token would be visible."
 	}
 }

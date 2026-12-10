@@ -6,10 +6,10 @@ Hooks.once("init", async () => {
 	CONFIG.Canvas.layers.simplefog = { group: "interface", layerClass: SimplefogLayer };
 
 	const isActiveControl = () => ui.controls.control.name === "simplefog";
-	const { SHIFT } = KeyboardManager.MODIFIER_KEYS;
+	const { SHIFT } = foundry.helpers.interaction.KeyboardManager.MODIFIER_KEYS;
 	game.keybindings.register("simplefog", "swap", {
-		name: "Swap to Simple Fog's Controls",
-		hint: "Toggles between the Token and Simple Fog layers.",
+		name: "SIMPLEFOG.KEYBINDINGS.swap.name",
+		hint: "SIMPLEFOG.KEYBINDINGS.swap.hint",
 		editable: [
 			{
 				key: "KeyS",
@@ -18,15 +18,15 @@ Hooks.once("init", async () => {
 		],
 		onDown: () => {
 			const layer = isActiveControl() ? "tokens" : "simplefog";
-			canvas[layer].activate();
+			canvas[layer]?.activate();
 			return true;
 		},
 		restricted: true,
 		precedence: CONST.KEYBINDING_PRECEDENCE.PRIORITY
 	});
 	game.keybindings.register("simplefog", "opacity", {
-		name: "Toggle Opacity",
-		hint: "Toggles the Brush Opacity's bar between Reveal/Hide. Only works while editing Simple Fog's layer.",
+		name: "SIMPLEFOG.KEYBINDINGS.opacity.name",
+		hint: "SIMPLEFOG.KEYBINDINGS.opacity.hint",
 		uneditable: [],
 		editable: [
 			{
@@ -42,8 +42,8 @@ Hooks.once("init", async () => {
 		restricted: true,
 	});
 	game.keybindings.register("simplefog", "brushReduce", {
-		name: "Reduce Brush Size",
-		hint: "Only works while the Brush is selected.",
+		name: "SIMPLEFOG.KEYBINDINGS.brushReduce.name",
+		hint: "SIMPLEFOG.KEYBINDINGS.brushReduce.hint",
 		editable: [
 			{
 				key: "BracketLeft"
@@ -62,8 +62,8 @@ Hooks.once("init", async () => {
 		restricted: true,
 	});
 	game.keybindings.register("simplefog", "brushIncrease", {
-		name: "Increase Brush Size",
-		hint: "Only works while the Brush is selected.",
+		name: "SIMPLEFOG.KEYBINDINGS.brushIncrease.name",
+		hint: "SIMPLEFOG.KEYBINDINGS.brushIncrease.hint",
 		editable: [
 			{
 				key: "BracketRight"
@@ -82,8 +82,8 @@ Hooks.once("init", async () => {
 		restricted: true,
 	});
 	game.keybindings.register("simplefog", "forceShape", {
-		name: "Draw Square/Circle Shape (Hold)",
-		hint: "Forces the width and height of the Rectangle and Ellipse tools to be the same.",
+		name: "SIMPLEFOG.KEYBINDINGS.forceShape.name",
+		hint: "SIMPLEFOG.KEYBINDINGS.forceShape.hint",
 		uneditable: [
 			{
 				key: "Shift"
@@ -94,8 +94,8 @@ Hooks.once("init", async () => {
 		precedence: CONST.KEYBINDING_PRECEDENCE.DEFERRED
 	});
 	game.keybindings.register("simplefog", "passThroughDoors", {
-		name: "Pass Through Open Doors (Hold)",
-		hint: "Room Tool's drawing passes through open doors.",
+		name: "SIMPLEFOG.KEYBINDINGS.passThroughDoors.name",
+		hint: "SIMPLEFOG.KEYBINDINGS.passThroughDoors.hint",
 		uneditable: [
 			{
 				key: "Shift"

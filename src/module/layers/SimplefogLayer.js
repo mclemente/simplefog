@@ -310,25 +310,29 @@ export default class SimplefogLayer extends MaskLayer {
 					visible: canvas.simplefog?.visible,
 					order: 2,
 					onChange: () => {
+						const scene = canvas.scene;
+						const onScene = (act) => () => (canvas.scene === scene ? act() : undefined);
 						foundry.applications.api.DialogV2.wait({
 							window: { title: game.i18n.localize("SIMPLEFOG.reset") },
 							content: game.i18n.localize("SIMPLEFOG.confirmReset"),
 							buttons: [
 								{
-									label: "Reset",
+									label: "SIMPLEFOG.resetAction",
 									action: "reset",
-									callback: () => canvas.simplefog.resetMask(),
+									callback: onScene(() => canvas.simplefog.resetMask()),
 									icon: "fas fa-trash",
 								},
 								{
-									label: "Blank",
+									label: "SIMPLEFOG.blank",
 									action: "blank",
-									callback: () => canvas.simplefog.blankMask(),
+									callback: () => onScene(canvas.simplefog.blankMask()),
 									icon: "fas fa-eye",
 								},
 								{
-									label: "Cancel",
+									label: "COMMON.Cancel",
+									action: "cancel",
 									icon: "fas fa-times",
+									default: true
 								}
 							]
 						});
