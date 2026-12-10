@@ -411,19 +411,15 @@ export default class SimplefogLayer extends MaskLayer {
 		this.addListener("pointermove", this._pointerMove);
 	}
 
+	/**
+	 * Return the snapped position of the X/Y coords for the Box, Ellipse and Polygon tools.
+	 * @param {{x: number, y: number}} p
+	 * @returns {{x: number, y: number}}
+	 */
 	getPositions(p) {
-		if (!canvas.forceSnapVertices || !["polygon", "box", "ellipse"].includes(this.activeTool)) return { x: p.x, y: p.y };
-		const { type } = canvas.scene.grid;
-		if (type === 1) {
-			const { x, y } = canvas.grid.getTopLeftPoint({ x: p.x, y: p.y });
-			return { x, y };
-		} else if ([2, 3, 4, 5].includes(type)) {
-			const coords = canvas.grid.getCenterPoint({ x: p.x, y: p.y });
-			const cube = canvas.grid.getCube(coords);
-			const offset = canvas.grid.getOffset(cube);
-			const { x, y } = canvas.grid.getTopLeftPoint(offset);
-			return { x, y };
-		}
+		if (!canvas.forceSnapVertices) return { x: p.x, y: p.y };
+		const { x, y } = canvas.grid.getSnappedPoint({ x: p.x, y: p.y }, { mode: CONST.GRID_SNAPPING_MODES.VERTEX });
+		return { x, y };
 	}
 
 	/**
