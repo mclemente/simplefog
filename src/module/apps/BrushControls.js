@@ -80,8 +80,6 @@ export class BrushControls extends HandlebarsApplicationMixin(ApplicationV2) {
 	static async brushOpacity(event) {
 		event.preventDefault();
 		const value = Number(event.target.dataset?.value ?? event.target.value);
-		await game.settings.set("simplefog", "brushOpacity", value);
-		canvas.simplefog.setPreviewTint();
-		this.render({ force: true });
+		canvas.simplefog.setBrushOpacity(value);
 	}
 }

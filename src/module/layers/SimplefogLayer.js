@@ -62,7 +62,7 @@ export default class SimplefogLayer extends MaskLayer {
 		ui.controls.render();
 	}
 
-	brushOpacity = percentToHex(0);
+	brushOpacity = percentToHex(game.settings.get("simplefog", "brushOpacity"));
 
 	/**
 	 * Sets if an operation is currently happening.
@@ -159,8 +159,9 @@ export default class SimplefogLayer extends MaskLayer {
 	/** @inheritDoc */
 	_deactivate() {
 		super._deactivate();
+		if (this.isCommitPending) this._endOperation(null, { cancel: true });
 		this.clearActiveTool();
-		this.togglePlaceablePalette(false);
+		this.palette?.close({ animate: false });
 	}
 
 	_changeTool(tool) {
@@ -357,11 +358,20 @@ export default class SimplefogLayer extends MaskLayer {
 		else this.palette?.close({ animate: false });
 	}
 
-	toggleEraser(active) {
-		if (active) this.brushOpacity = "0x000000";
-		else this.brushOpacity = "0xffffff";
+	/**
+	 * Sets the brush's opacity. 0% reveals fog, 100% hides fog.
+	 * @param {number} percent
+	 */
+	async setBrushOpacity(percent) {
+		const brushOpacityPercent = Math.clamp(Math.round(Number(percent) || 0), 0, 100);
+		await game.settings.set("simplefog", "brushOpacity", brushOpacityPercent);
 		this.setPreviewTint();
-		ui.controls.render({ reset: true });
+		await this.palette?.render();
+		await ui.controls.render({ reset: true });
+	}
+
+	async toggleEraser(active) {
+		this.setBrushOpacity(active ? 0 : 100);
 	}
 
 	/* -------------------------------------------- */

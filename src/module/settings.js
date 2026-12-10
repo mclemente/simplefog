@@ -86,7 +86,7 @@ export function registerSettings() {
 		onChange: (v) => canvas.simplefog.settings = v
 	});
 	game.settings.register("simplefog", "brushOpacity", {
-		scope: "world",
+		scope: "user",
 		config: false,
 		type: new NumberField({
 			required: true,
