@@ -186,7 +186,6 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
    * @param save {Boolean} If true, also resets the layer history
    */
 	async resetMask(save = true) {
-		// Fill fog layer with solid
 		this.setFill();
 		if (!save || this.lock) return;
 		this.lock = true;
