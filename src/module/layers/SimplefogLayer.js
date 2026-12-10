@@ -522,20 +522,17 @@ export default class SimplefogLayer extends MaskLayer {
 	}
 
 	_onClickLeft2(e) {
-		// Don't allow new action if history push still in progress
 		if (this.isCommitPending) return;
 		const p = this.getMousePosition(e);
 		if (!canvas.dimensions.sceneRect.contains(p.x, p.y)) return;
-		this.op = true;
-		// Check active tool
 		switch (this.activeTool) {
 			case "polygon":
+				this.op = true;
 				this._pointerDown2Polygon(p);
 				break;
-			default: // Do nothing
-				break;
+			default:
+				return this._onClickLeft(e);
 		}
-		// Call _pointermove so single click will still draw brush if mouse does not move
 		this._pointerMove(e);
 	}
 
