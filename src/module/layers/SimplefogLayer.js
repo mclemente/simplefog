@@ -659,21 +659,29 @@ export default class SimplefogLayer extends MaskLayer {
 		this.ellipsePreview.y = p.y;
 		// If drag operation has started
 		if (this.op) {
-			this._renderBrushLine(this.#brushPrev, p);
-			this.#brushPrev = { x: p.x, y: p.y };
+			const confirmed = this._renderBrushLine(this.#brushPrev, p);
+			if (confirmed) this.#brushPrev = { x: p.x, y: p.y };
 		}
 	}
 
+	/**
+	 * Dabs from the last one towards the pointer, a step apart, not counting the one already at `prev`.
+	 * @param {{x: number, y: number}} prev
+	 * @param {{x: number, y: number}} current
+	 * @returns {Boolean}
+	 */
 	_renderBrushLine(prev, current) {
 		const dx = current.x - prev.x;
 		const dy = current.y - prev.y;
 		const distance = Math.hypot(dx, dy);
 		const step = Math.max(this.brushSize * 0.5, 4);
+		if (distance < step) return false;
 		const count = Math.max(1, Math.ceil(distance / step));
 		for (let i = 0; i <= count; i += 1) {
 			const t = i / count;
 			this.#stampBrush({ x: prev.x + (dx * t), y: prev.y + (dy * t) });
 		}
+		return true;
 	}
 
 	#stampBrush({ x, y }) {
