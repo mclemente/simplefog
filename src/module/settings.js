@@ -48,6 +48,7 @@ export function registerSettings() {
 				categories: ["IMAGE", "VIDEO"],
 				initial: "",
 				required: false,
+				blank: true,
 				label: "SIMPLEFOG.fogImageOverlay",
 				hint: "SIMPLEFOG.fogImageOverlayNotes",
 			}),
