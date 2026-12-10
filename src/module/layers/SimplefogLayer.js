@@ -417,7 +417,7 @@ export default class SimplefogLayer extends MaskLayer {
 	}
 
 	getPositions(p) {
-		if (!canvas.forceSnapVertices) return { x: p.x, y: p.y };
+		if (!canvas.forceSnapVertices || !["polygon", "box", "ellipse"].includes(this.activeTool)) return { x: p.x, y: p.y };
 		const { type } = canvas.scene.grid;
 		if (type === 1) {
 			const { x, y } = canvas.grid.getTopLeftPoint({ x: p.x, y: p.y });
@@ -901,8 +901,10 @@ export default class SimplefogLayer extends MaskLayer {
 
 	_pointerMoveRoom(p, e) {
 		if (!this.op && !this.roomExpand) {
+			this.genericPointer.visible = true;
 			this.genericPointer.x = p.x;
 			this.genericPointer.y = p.y;
+			this.polygonPreview.visible = false;
 			return;
 		}
 		if (!canvas.dimensions.sceneRect.contains(p.x, p.y)) {
