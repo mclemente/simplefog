@@ -263,7 +263,7 @@ module.exports = defineConfig([{
 		"spaced-comment": "warn",
 	},
 
-	ignores: ["gulpfile.js", ".eslintrc.js", ".prettierrc.js", "dist", "jsconfig.json"],
+	ignores: ["gulpfile.js", ".eslintrc.js", ".prettierrc.js", "dist/**", "jsconfig.json"],
 }, {
 	files: ["./*.js", "./*.cjs", "./*.mjs"],
 
