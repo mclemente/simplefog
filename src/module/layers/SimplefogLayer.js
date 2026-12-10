@@ -378,7 +378,8 @@ export default class SimplefogLayer extends MaskLayer {
 		// Check if update applies to current viewed scene
 		if (!scene._view) return;
 		if (foundry.utils.hasProperty(changed, `flags.simplefog.${this.historyKey}`)) {
-			this.renderHistory();
+			const fade = userId === game.user.id ? 0 : game.settings.get("simplefog", "fadeDuration");
+			this.renderHistory({ fade });
 		} else if (
 			game.user.isGM
 			&& this.activeTool === "grid"

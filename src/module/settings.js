@@ -99,6 +99,21 @@ export function registerSettings() {
 		}),
 		onChange: (v) => canvas.simplefog.brushOpacity = percentToHex(v)
 	});
+	game.settings.register("simplefog", "fadeDuration", {
+		name: "SIMPLEFOG.SETTINGS.fadeDuration.name",
+		hint: "SIMPLEFOG.SETTINGS.fadeDuration.hint",
+		scope: "world",
+		config: true,
+		type: new NumberField({
+			required: true,
+			nullable: false,
+			initial: 500,
+			min: 0,
+			max: 3000,
+			step: 50,
+			integer: true
+		})
+	});
 	game.settings.register("simplefog", "confirmFogDisable", {
 		name: "SIMPLEFOG.SETTINGS.confirmFogDisable.name",
 		hint: "SIMPLEFOG.SETTINGS.confirmFogDisable.hint",

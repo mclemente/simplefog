@@ -40,6 +40,10 @@
 				"label": "Configure Fog Configuration",
 				"hint": "Configure settings that get used by all scenes that don't have a specific fog configuration."
 			},
+			"fadeDuration": {
+				"name": "Fade-in Duration (ms)",
+				"hint": "The duration of the fade-in animation shown to other users when fog is cleared or hidden."
+			},
 			"confirmFogDisable": {
 				"name": "Confirm Disabling of Scene Simple Fog",
 				"hint": "When enabled, a confirmation dialog will be displayed before Simple Fog can be toggled off for a scene"

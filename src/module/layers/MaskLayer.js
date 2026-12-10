@@ -24,6 +24,12 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		this.settings = game.settings.get("simplefog", "config");
 	}
 
+	#fades = [];
+
+	#fadeBase = null;
+
+	#onFadeTick = () => this.#fadeTick();
+
 	/** The ids of the history batches the mask holds, oldest first (see history.js). */
 	#rendered = [];
 
@@ -129,7 +135,7 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		const follows = !full && (drawn.length <= ids.length) && drawn.every((id, i) => id === ids[i]);
 		const ops = batches.slice(follows ? drawn.length : 0).flatMap((b) => b.ops);
 		if (!follows) {
-			// this.#dropFades();
+			this.#dropFades();
 			this.setFill();
 			this.drawOps(ops);
 			// A stroke still being drawn stays on the mask until it is saved
@@ -210,13 +216,15 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 	}
 
 	async _onUndoKey() {
-		if (this.isCommitPending || this.op) return false;
-		this.lock = true;
 		const historyKey = this.historyKey;
-		const history = canvas.scene.getFlag("simplefog", historyKey) ?? { events: [], pointer: 0 };
-		// Set new pointer & update history
-		history.pointer = Math.max(0, this.pointer - 1);
-		await canvas.scene.setFlag("simplefog", historyKey, history);
+		const record = canvas.scene?.getFlag("simplefog", historyKey);
+		if (!record?.pointer || this.isCommitPending || this.op) return false;
+		this.lock = true;
+		const batches = this._historyBatches(record);
+		const latest = batches.at(-1);
+		let changes = {};
+		if (latest.id.startsWith("e")) changes = { [historyKey]: { pointer: batches.length - 1 } };
+		await canvas.scene.update({ flags: { simplefog: changes } });
 		this.lock = false;
 		return true;
 	}
@@ -242,6 +250,8 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
    * @param data {Object}       PIXI Object to be used as brush
    */
 	composite(brush) {
+		if (!this.maskTexture) return;
+		this.finishFades();
 		const opt = {
 			renderTexture: this.maskTexture,
 			clear: false,
@@ -252,6 +262,7 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 	}
 
 	async _tearDown(options) {
+		this.#dropFades();
 		await super._tearDown(options);
 		this.maskTexture?.destroy(true);
 		this.maskTexture = null;
@@ -273,6 +284,80 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 	}
 
 	/* -------------------------------------------- */
+	/*  Fade							            */
+	/* -------------------------------------------- */
+
+	#maskSizedTexture() {
+		const { width, height } = canvas.dimensions;
+		return PIXI.RenderTexture.create({ width, height, resolution: this.maskTexture.baseTexture.resolution });
+	}
+
+	#renderInto(texture, displayObject, clear = false) {
+		const opt = { renderTexture: texture, clear, transform: null, skipUpdateTransform: false };
+		canvas.app.renderer.render(displayObject, opt);
+	}
+
+	#drawTexture(target, texture, { alpha = 1, clear = false } = {}) {
+		const sprite = new PIXI.Sprite(texture);
+		sprite.alpha = alpha;
+		this.#renderInto(target, sprite, clear);
+		sprite.destroy();
+	}
+
+	/**
+	 * Fade brush operations into the mask over `duration` ms, instead of drawing them at once.
+	 * @param {object[]} ops       Brush operations, in order
+	 * @param {number} duration    Milliseconds
+	 */
+	fadeIn(ops, duration) {
+		if (!ops.length) return;
+		if (!this.#fades.length) {
+			this.#fadeBase = this.#maskSizedTexture();
+			this.#drawTexture(this.#fadeBase, this.maskTexture, { clear: true });
+			canvas.app.ticker.add(this.#onFadeTick);
+		}
+		const texture = this.#maskSizedTexture();
+		const brushes = new PIXI.Container();
+		for (const op of ops) brushes.addChild(new BrushPreview(op));
+		this.#renderInto(texture, brushes, true);
+		brushes.destroy({ children: true });
+		this.#fades.push({ texture, start: performance.now(), duration });
+		this.#fadeTick();
+	}
+
+	/** End every fade now: the mask becomes what they fade to. */
+	finishFades() {
+		if (!this.#fades.length) return;
+		for (const f of this.#fades) f.start = -Infinity;
+		this.#fadeTick();
+	}
+
+	#fadeTick() {
+		const now = performance.now();
+		// Changes that have ended go into the base
+		while (this.#fades.length && ((now - this.#fades[0].start) >= this.#fades[0].duration)) {
+			const done = this.#fades.shift();
+			this.#drawTexture(this.#fadeBase, done.texture);
+			done.texture.destroy(true);
+		}
+		this.#drawTexture(this.maskTexture, this.#fadeBase, { clear: true });
+		for (const f of this.#fades) {
+			const alpha = Math.min(1, Math.max(0, (now - f.start) / f.duration));
+			this.#drawTexture(this.maskTexture, f.texture, { alpha });
+		}
+		if (!this.#fades.length) this.#dropFades();
+	}
+
+	/** Forget every fade without drawing anything (the mask is being replaced). */
+	#dropFades() {
+		canvas.app.ticker.remove(this.#onFadeTick);
+		for (const f of this.#fades) f.texture.destroy(true);
+		this.#fades = [];
+		this.#fadeBase?.destroy(true);
+		this.#fadeBase = null;
+	}
+
+	/* -------------------------------------------- */
 	/*  Drawing							            */
 	/* -------------------------------------------- */
 
@@ -286,6 +371,7 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 	}
 
 	async _draw() {
+		this.#dropFades();
 		this.#rendered = [];
 		const imageAlpha = (game.user.isGM
 			? this.getSetting("fogImageOverlayGMAlpha")
