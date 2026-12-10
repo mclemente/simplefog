@@ -95,7 +95,6 @@
 		"blank": "Blank",
 		"confirmReset": "Are you sure? Fog of war will be reset.",
 		"confirmDisableFog": "Are you sure you want to toggle off Simple Fog for this scene?",
-		"disableFog": "Disable Simple Fog",
-		"autoVisNotes": "When enabled, Automatic Visibility will show/hide tokens based on fog opacity level at their location based on the threshold setting. Brush color changes to green/red to indicate whether a token would be visible."
+		"disableFog": "Disable Simple Fog"
 	}
 }
