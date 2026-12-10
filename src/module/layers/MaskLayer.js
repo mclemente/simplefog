@@ -362,6 +362,30 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 	/* -------------------------------------------- */
 
 	/**
+	 * A player's fog over the Scene's padding (the margin core adds around the map), drawn whatever the mask holds.
+	 * Core shades the padding and outlines the map just outside its edge; a reveal that runs past the map's edge
+	 * (a brush, a box) would uncover both, which on a light fog reads as a grey line with a soft shadow. The saved
+	 * history is left as it is. A Gamemaster's fog covers only the map, so a GM gets none.
+	 * @returns {PIXI.Graphics|null}
+	 */
+	#drawPaddingFog() {
+		if (game.user.isGM) return null;
+		const { rect, sceneRect: s } = canvas.dimensions;
+		if ((s.width >= rect.width) && (s.height >= rect.height)) return null;
+		const fog = new PIXI.Graphics();
+		fog.beginFill(0xffffff);
+		fog.drawRect(rect.x, rect.y, rect.width, s.y - rect.y);
+		fog.drawRect(rect.x, s.bottom, rect.width, rect.bottom - s.bottom);
+		fog.drawRect(rect.x, s.y, s.x - rect.x, s.height);
+		fog.drawRect(s.right, s.y, rect.right - s.right, s.height);
+		fog.endFill();
+		fog.tint = this.fogColorLayer.tint;
+		fog.alpha = this.fogColorLayer.alpha;
+		fog.zIndex = 7000;
+		return fog;
+	}
+
+	/**
    * Toggles visibility of primary layer
    */
 	async toggle() {
@@ -390,7 +414,7 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 
 		// The layer is the primary sprite to be displayed
 		this.fogColorLayer = new FogColorLayer(this.dimensions);
-		this.setFill();
+		this.paddingFog = this.#drawPaddingFog();
 
 		// Allow zIndex prop to function for items on this layer
 		this.sortableChildren = true;
@@ -413,5 +437,6 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		this.addChild(this.fogImageOverlayLayer);
 		this.addChild(this.fogColorLayer);
 		this.addChild(this.fogColorLayer.mask);
+		if (this.paddingFog) this.addChild(this.paddingFog);
 	}
 }
