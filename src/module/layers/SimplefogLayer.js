@@ -547,6 +547,14 @@ export default class SimplefogLayer extends MaskLayer {
 		} else if (this.activeTool === "polygon") this.#rightclick = true;
 	}
 
+	/**
+	 * A left drag released anywhere, the map or not: over the sidebar or the hotbar the layer hears no pointerup.
+	 */
+	_onDragLeftDrop(e) {
+		return this._endOperation(e);
+	}
+
+	/** A left drag cancelled (a right-click while dragging). */
 	_onDragLeftCancel(e) {
 		return this._endOperation(e, { cancel: true });
 	}
