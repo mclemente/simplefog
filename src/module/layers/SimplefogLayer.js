@@ -204,18 +204,15 @@ export default class SimplefogLayer extends MaskLayer {
 					order: 0,
 					onChange: async (event, active) => {
 						if (game.settings.get("simplefog", "confirmFogDisable") && canvas.simplefog.getSetting("visible")) {
-							await foundry.applications.api.DialogV2.confirm({
+							const confirmed = await foundry.applications.api.DialogV2.confirm({
 								window: {
 									title: game.i18n.localize("SIMPLEFOG.disableFog")
 								},
-								content: game.i18n.localize("SIMPLEFOG.confirmDisableFog"),
-								yes: {
-									callback: () => canvas.simplefog.toggle()
-								}
+								content: game.i18n.localize("SIMPLEFOG.confirmDisableFog")
 							});
-						} else {
-							canvas.simplefog.toggle();
+							if (!confirmed) return ui.controls.render({ reset: true });
 						}
+						return canvas.simplefog.toggle();
 					},
 					title: "SIMPLEFOG.onoff",
 					active: canvas.simplefog?.visible,
