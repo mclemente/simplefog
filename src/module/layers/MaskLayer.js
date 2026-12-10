@@ -62,9 +62,18 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		let resolution = 1.0;
 		if (pixels > 16000 ** 2) resolution = 0.25;
 		else if (pixels > 8000 ** 2) resolution = 0.5;
+		// Both dimensions may not exceed MAX_TEXTURE_SIZE
+		resolution = Math.min(resolution, MaskLayer.maxTextureSize() / Math.max(width, height));
 
 		// Create the mask elements
 		return PIXI.RenderTexture.create({ width, height, resolution });
+	}
+
+	/** The largest texture side this client's GPU supports. */
+	static maxTextureSize() {
+		const gl = canvas.app?.renderer?.gl;
+		const size = gl?.getParameter(gl.MAX_TEXTURE_SIZE);
+		return Number.isFinite(size) && (size > 0) ? size : 4096;
 	}
 
 	/**
@@ -225,6 +234,14 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 			skipUpdateTransform: false
 		};
 		canvas.app.renderer.render(brush, opt);
+	}
+
+	async _tearDown(options) {
+		await super._tearDown(options);
+		this.maskTexture?.destroy(true);
+		this.maskTexture = null;
+		this.maskSprite = null;
+		this.pointer = 0;
 	}
 
 	/**

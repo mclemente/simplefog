@@ -99,9 +99,12 @@ export default class SimplefogLayer extends MaskLayer {
 
 	/* -------------------------------------------- */
 
-	_activate() {
-		super._activate();
-		this.brushSize ??= canvas.grid.size / 2;
+	/** Whether the tools' preview shapes exist: made at the first activation after each canvas draw. */
+	get #previewsReady() {
+		return !!this.boxPreview && !this.boxPreview.destroyed;
+	}
+
+	#makePreviews() {
 		this.boxPreview = new BrushPreview({
 			shape: this.BRUSH_TYPES.BOX,
 			alpha: 0.4,
@@ -141,6 +144,12 @@ export default class SimplefogLayer extends MaskLayer {
 		this.addChild(this.polygonPreview);
 		this.addChild(this.polygonHandle);
 		this.addChild(this.genericPointer);
+	}
+
+	_activate() {
+		super._activate();
+		this.brushSize ??= canvas.grid.size / 2;
+		if (!this.#previewsReady) this.#makePreviews();
 		canvas.interface.grid.addHighlightLayer("simplefog");
 		// For cases when the layer is redrawn
 		if (this.activeTool) this.setPreviewTint();
