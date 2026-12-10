@@ -46,7 +46,6 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 	static get layerOptions() {
 		return foundry.utils.mergeObject(super.layerOptions, {
 			baseClass: MaskLayer,
-			zIndex: game.settings.get("simplefog", "zIndex"),
 		});
 	}
 
@@ -397,6 +396,7 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 	async _draw() {
 		this.#dropFades();
 		this.#rendered = [];
+		this.zIndex = game.settings.get("simplefog", "zIndex");
 		const imageAlpha = (game.user.isGM
 			? this.getSetting("fogImageOverlayGMAlpha")
 			: this.getSetting("fogImageOverlayPlayerAlpha")
