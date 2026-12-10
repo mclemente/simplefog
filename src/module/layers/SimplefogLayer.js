@@ -189,6 +189,7 @@ export default class SimplefogLayer extends MaskLayer {
 			title: "Simple Fog",
 			layer: "simplefog",
 			icon: "fas fa-cloud",
+			order: 100,
 			visible: game.user.isGM,
 			onChange: (event, active) => {
 				if ( active ) canvas.simplefog.activate();
