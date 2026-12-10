@@ -635,7 +635,7 @@ export default class SimplefogLayer extends MaskLayer {
 
 	_pointerDownBrush(p) {
 		this.#brushPrev = { x: p.x, y: p.y };
-		this.#stampBrush(this.#brushPrev)
+		this.#stampBrush(this.#brushPrev);
 	}
 
 	_pointerMoveBrush(p) {
@@ -664,7 +664,7 @@ export default class SimplefogLayer extends MaskLayer {
 		const count = Math.max(1, Math.ceil(distance / step));
 		for (let i = 0; i <= count; i += 1) {
 			const t = i / count;
-			this.#stampBrush({ x: prev.x + (dx * t), y:  prev.y + (dy * t) })
+			this.#stampBrush({ x: prev.x + (dx * t), y: prev.y + (dy * t) });
 		}
 	}
 
