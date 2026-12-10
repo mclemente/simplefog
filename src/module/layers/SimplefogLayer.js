@@ -49,7 +49,8 @@ export default class SimplefogLayer extends MaskLayer {
 		if ( !paletteClass || !("togglePalette2" in ui.controls.tools) ) return;
 		this.#setPaletteOpen(toggle !== undefined ? !!toggle : this.#paletteOpen);
 		if ( !this.#paletteOpen ) return;
-		const palette = new paletteClass({ initialData: ui.controls.tool.createData ?? {}, position: { top: 180, left: 100 } });
+		const initialData = ui.controls.tool?.createData ?? {};
+		const palette = new paletteClass({ initialData, position: { top: 180, left: 100 } });
 		await palette.render({ force: true });
 	}
 
@@ -364,8 +365,8 @@ export default class SimplefogLayer extends MaskLayer {
 	 * @param {number} percent
 	 */
 	async setBrushOpacity(percent) {
-		const brushOpacityPercent = Math.clamp(Math.round(Number(percent) || 0), 0, 100);
-		await game.settings.set("simplefog", "brushOpacity", brushOpacityPercent);
+		await game.settings.set("simplefog", "brushOpacity", percent);
+		this.brushOpacity = percentToHex(percent);
 		this.setPreviewTint();
 		await this.palette?.render();
 		await ui.controls.render({ reset: true });
@@ -589,9 +590,9 @@ export default class SimplefogLayer extends MaskLayer {
 		this.op = false;
 		this.#brushPrev = null;
 		// Wait for any in-progress partial sync to finish
-		while (this.lock) {
-			await new Promise((resolve) => setTimeout(resolve, 10));
-		}
+		// while (this.lock) {
+		// 	await new Promise((resolve) => setTimeout(resolve, 10));
+		// }
 		// Only commit if there is anything left in the buffer
 		if (this.isCommitPending) await this.commitHistory();
 	}
@@ -785,7 +786,6 @@ export default class SimplefogLayer extends MaskLayer {
 	_pointerDownPolygon(p, e) {
 		if (!this.polygon) this.polygon = [];
 		const { x, y } = this.getPositions(p, e);
-		// If this is not the first vertex...
 		if (this.polygon.length) {
 			// Check if new point is close enough to start to close the polygon
 			const xo = Math.abs(this.polygon[0].x - x);
@@ -794,10 +794,8 @@ export default class SimplefogLayer extends MaskLayer {
 				this._pointerClosePolygon();
 				return;
 			}
-		}
-		// If this is first vertex...
-		else {
-			// Draw shape handle
+		} else {
+			// Draw first vertex's handle
 			this.polygonHandle.x = x - this.DEFAULTS.handlesize;
 			this.polygonHandle.y = y - this.DEFAULTS.handlesize;
 			this.polygonHandle.visible = true;
