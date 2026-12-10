@@ -14,7 +14,6 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		this.lock = false;
 		this.historyBuffer = [];
 		this.pointer = 0;
-		this.gridLayout = {};
 		this.dragStart = { x: 0, y: 0 };
 		this.BRUSH_TYPES = {
 			ELLIPSE: 0,

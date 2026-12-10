@@ -3,7 +3,6 @@
  * Implements tools for manipulating the MaskLayer
  */
 
-import { Layout } from "../../libs/hexagons.js";
 import SimplefogConfig from "../apps/SimplefogConfig.js";
 import SimplefogPalette from "../apps/SimplefogPalette.js";
 import { CWSPNoDoors } from "../ClockwiseSweep.js";
@@ -89,10 +88,6 @@ export default class SimplefogLayer extends MaskLayer {
 	}
 
 	#activeTool;
-
-	#gridSize;
-
-	#gridType;
 
 	#lastPosition;
 
@@ -948,57 +943,29 @@ export default class SimplefogLayer extends MaskLayer {
 	_pointerMoveGrid(p) {
 		canvas.interface.grid.clearHighlightLayer("simplefog");
 		if (!canvas.dimensions.sceneRect.contains(p.x, p.y)) return;
-		const { size, type } = canvas.scene.grid;
-		// Square grid
-		if (type === 1) {
-			const { x, y } = canvas.grid.getTopLeftPoint({ x: p.x, y: p.y });
-			canvas.interface.grid.highlightPosition("simplefog", this.highlightConfig(x, y));
-			this.#lastPosition = { x, y };
-			if (this.op) {
-				const coord = `${x},${y}`;
-				if (!this.dupes.includes(coord)) {
-					// Flag cell as drawn in dupes
-					this.dupes.push(coord);
-					this.renderBrush({
-						shape: this.BRUSH_TYPES.BOX,
-						x,
-						y,
-						width: size,
-						height: size,
-						fill: this.brushOpacity,
-					});
-				}
-			}
-		}
-		// Hex Grid
-		else if ([2, 3, 4, 5].includes(type)) {
-			const coords = canvas.grid.getCenterPoint({ x: p.x, y: p.y });
-			const cube = canvas.grid.getCube(coords);
-			const offset = canvas.grid.getOffset(cube);
-			const { x, y } = canvas.grid.getTopLeftPoint(offset);
-			canvas.interface.grid.highlightPosition("simplefog", this.highlightConfig(x, y));
-			this.#lastPosition = { x, y };
-			// If drag operation has started
-			if (this.op) {
-				// Convert pixel coord to hex coord
-				const qr = this.gridLayout.pixelToHex(p).round();
-				const coord = `${qr.q},${qr.r}`;
-				// Check if this grid cell was already drawn
-				if (!this.dupes.includes(coord)) {
-					// Get current grid coord verts
-					const vertices = this.gridLayout.polygonCorners({ q: qr.q, r: qr.r });
-					// Convert to array of individual verts
-					const vertexArray = hexObjsToArr(vertices);
-					// Get the vert coords for the hex
-					this.renderBrush({
-						shape: this.BRUSH_TYPES.POLYGON,
-						vertices: vertexArray,
-						fill: this.brushOpacity,
-					});
-					// Flag cell as drawn in dupes
-					this.dupes.push(coord);
-				}
-			}
+		const offset = canvas.grid.getOffset({ x: p.x, y: p.y });
+		const { x, y } = canvas.grid.getTopLeftPoint(offset);
+		canvas.interface.grid.highlightPosition("simplefog", this.highlightConfig(x, y));
+		this.#lastPosition = { x, y };
+		if (!this.op) return;
+		const cell = `${offset.i},${offset.j}`;
+		if (this.dupes.has(cell)) return;
+		this.dupes.add(cell);
+		if (canvas.grid.isSquare) {
+			this.renderBrush({
+				shape: this.BRUSH_TYPES.BOX,
+				x,
+				y,
+				width: canvas.grid.size,
+				height: canvas.grid.size,
+				fill: this.brushOpacity,
+			});
+		} else {
+			this.renderBrush({
+				shape: this.BRUSH_TYPES.POLYGON,
+				vertices: canvas.grid.getVertices(offset).flatMap((v) => [v.x, v.y]),
+				fill: this.brushOpacity,
+			});
 		}
 	}
 
@@ -1021,53 +988,6 @@ export default class SimplefogLayer extends MaskLayer {
    * Checks grid type, creates a dupe detection matrix & if hex grid init a layout
    */
 	_initGrid() {
-		const { size, type } = canvas.scene.grid;
-		this.dupes = [];
-		if (this.#gridSize === size && this.#gridType === type) return;
-		const legacyHex = !!canvas.scene.flags.core?.legacyHex;
-		const divisor = legacyHex ? 2 : Math.sqrt(3);
-		switch (type) {
-			// Square grid
-			// Pointy Hex Odd
-			case 2:
-				this.gridLayout = new Layout(
-					Layout.pointy,
-					{ x: size / divisor, y: size / divisor },
-					{ x: 0, y: size / divisor }
-				);
-				break;
-				// Pointy Hex Even
-			case 3: {
-				const x = legacyHex ? (Math.sqrt(3) * size) / 4 : size / 2;
-				this.gridLayout = new Layout(
-					Layout.pointy,
-					{ x: size / divisor, y: size / divisor },
-					{ x, y: size / divisor }
-				);
-				break;
-			}
-			// Flat Hex Odd
-			case 4:
-				this.gridLayout = new Layout(
-					Layout.flat,
-					{ x: size / divisor, y: size / divisor },
-					{ x: size / divisor, y: 0 }
-				);
-				break;
-				// Flat Hex Even
-			case 5: {
-				const y = legacyHex ? (Math.sqrt(3) * size) / 4 : size / 2;
-				this.gridLayout = new Layout(
-					Layout.flat,
-					{ x: size / divisor, y: size / divisor },
-					{ x: size / divisor, y }
-				);
-				break;
-			}
-			default:
-				break;
-		}
-		this.#gridType = type;
-		this.#gridSize = size;
+		this.dupes = new Set();
 	}
 }
