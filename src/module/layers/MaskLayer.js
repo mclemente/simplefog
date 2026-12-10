@@ -188,14 +188,11 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 	async resetMask(save = true) {
 		// Fill fog layer with solid
 		this.setFill();
-		// If save, also unset history and reset pointer
-		if (save) {
-			await canvas.scene.setFlag("simplefog", this.historyKey, {
-				events: [],
-				pointer: 0,
-			});
-			this.#rendered = [];
-		}
+		if (!save || this.lock) return;
+		this.lock = true;
+		await canvas.scene.unsetFlag("simplefog", this.historyKey);
+		this.#rendered = [];
+		this.lock = false;
 	}
 
 	/**
