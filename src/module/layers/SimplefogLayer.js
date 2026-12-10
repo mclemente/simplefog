@@ -415,10 +415,11 @@ export default class SimplefogLayer extends MaskLayer {
 	/**
 	 * Return the snapped position of the X/Y coords for the Box, Ellipse and Polygon tools.
 	 * @param {{x: number, y: number}} p
+	 * @param {Event} e
 	 * @returns {{x: number, y: number}}
 	 */
-	getPositions(p) {
-		if (!canvas.forceSnapVertices) return { x: p.x, y: p.y };
+	getPositions(p, e) {
+		if (!canvas.forceSnapVertices || e?.shiftKey) return { x: p.x, y: p.y };
 		const { x, y } = canvas.grid.getSnappedPoint({ x: p.x, y: p.y }, { mode: CONST.GRID_SNAPPING_MODES.VERTEX });
 		return { x, y };
 	}
@@ -503,13 +504,13 @@ export default class SimplefogLayer extends MaskLayer {
 				this._initGrid();
 				break;
 			case "box":
-				this._pointerDownBox(p);
+				this._pointerDownBox(p, e);
 				break;
 			case "ellipse":
-				this._pointerDownEllipse(p);
+				this._pointerDownEllipse(p, e);
 				break;
 			case "polygon":
-				this._pointerDownPolygon(p);
+				this._pointerDownPolygon(p, e);
 				break;
 			case "room":
 				this._pointerDownRoom(p, e);
@@ -612,7 +613,7 @@ export default class SimplefogLayer extends MaskLayer {
 				this._pointerMoveEllipse(p, e);
 				break;
 			case "polygon":
-				this._pointerMovePolygon(p);
+				this._pointerMovePolygon(p, e);
 				this.#rightclick = false;
 				break;
 			case "room":
@@ -696,8 +697,8 @@ export default class SimplefogLayer extends MaskLayer {
 	/*  Box Tool					                */
 	/* -------------------------------------------- */
 
-	_pointerDownBox(p) {
-		const { x, y } = this.getPositions(p);
+	_pointerDownBox(p, e) {
+		const { x, y } = this.getPositions(p, e);
 		// Set drag start coords
 		this.dragStart.x = x;
 		this.dragStart.y = y;
@@ -709,7 +710,7 @@ export default class SimplefogLayer extends MaskLayer {
 
 	_pointerMoveBox(p, e) {
 		if (!this.op) {
-			const { x, y } = this.getPositions(p);
+			const { x, y } = this.getPositions(p, e);
 			this.genericPointer.visible = true;
 			this.genericPointer.x = x;
 			this.genericPointer.y = y;
@@ -739,8 +740,8 @@ export default class SimplefogLayer extends MaskLayer {
 	/*  Ellipse Tool					            */
 	/* -------------------------------------------- */
 
-	_pointerDownEllipse(p) {
-		const { x, y } = this.getPositions(p);
+	_pointerDownEllipse(p, e) {
+		const { x, y } = this.getPositions(p, e);
 		// Set drag start coords
 		this.dragStart.x = x;
 		this.dragStart.y = y;
@@ -752,7 +753,7 @@ export default class SimplefogLayer extends MaskLayer {
 
 	_pointerMoveEllipse(p, e) {
 		if (!this.op) {
-			const { x, y } = this.getPositions(p);
+			const { x, y } = this.getPositions(p, e);
 			this.genericPointer.visible = true;
 			this.genericPointer.x = x;
 			this.genericPointer.y = y;
@@ -781,9 +782,9 @@ export default class SimplefogLayer extends MaskLayer {
 	/*  Polygon Tool					            */
 	/* -------------------------------------------- */
 
-	_pointerDownPolygon(p) {
+	_pointerDownPolygon(p, e) {
 		if (!this.polygon) this.polygon = [];
-		const { x, y } = this.getPositions(p);
+		const { x, y } = this.getPositions(p, e);
 		// If this is not the first vertex...
 		if (this.polygon.length) {
 			// Check if new point is close enough to start to close the polygon
@@ -862,9 +863,9 @@ export default class SimplefogLayer extends MaskLayer {
 		this.polygonPreview.visible = true;
 	}
 
-	_pointerMovePolygon(p) {
+	_pointerMovePolygon(p, e) {
 		// Show preview with ghost line from last vertex to cursor
-		const { x, y } = this.getPositions(p);
+		const { x, y } = this.getPositions(p, e);
 		this.genericPointer.visible = true;
 		this.genericPointer.x = x;
 		this.genericPointer.y = y;
