@@ -173,7 +173,11 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		this.setFill();
 		if (!save || this.lock) return;
 		this.lock = true;
-		await canvas.scene.unsetFlag("simplefog", this.historyKey);
+		await canvas.scene.update({
+			flags: {
+				simplefog: { [this.historyKey]: _del }
+			}
+		}, { resetMask: true });
 		this.lock = false;
 	}
 
