@@ -124,7 +124,6 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		if (ops.length) {
 			if (follows && fadeDuration > 0) this.fadeIn(ops, fadeDuration);
 			else this.renderBrush(ops, false);
-
 		}
 		this.pointer = pointer;
 	}
