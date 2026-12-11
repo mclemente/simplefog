@@ -328,7 +328,7 @@ export default class SimplefogLayer extends MaskLayer {
 								{
 									label: "SIMPLEFOG.resetAction",
 									action: "reset",
-									callback: () => onScene(() => canvas.simplefog.resetMask()),
+									callback: () => onScene(canvas.simplefog.resetMask()),
 									icon: "fas fa-trash",
 								},
 								{
