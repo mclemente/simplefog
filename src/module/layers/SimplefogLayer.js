@@ -387,8 +387,8 @@ export default class SimplefogLayer extends MaskLayer {
 		// Check if update applies to current viewed scene
 		if (!scene._view) return;
 		if (foundry.utils.hasProperty(changed, `flags.simplefog.${this.historyKey}`)) {
-			const fade = userId === game.user.id ? 0 : game.settings.get("simplefog", "fadeDuration");
-			this.renderHistory({ fade });
+			const fadeDuration = userId === game.user.id ? 0 : this.fadeDuration;
+			this.renderStack({ fadeDuration });
 		} else if (
 			game.user.isGM
 			&& this.activeTool === "grid"
@@ -402,7 +402,7 @@ export default class SimplefogLayer extends MaskLayer {
 		if (newLevelId === this._activeLevelId) return;
 		if (this.isCommitPending) await this.commitHistory();
 		this._activeLevelId = newLevelId;
-		this.renderHistory({ full: true });
+		this.renderStack({ redraw: true });
 	}
 
 	/**
@@ -589,10 +589,6 @@ export default class SimplefogLayer extends MaskLayer {
 		// Reset operation
 		this.op = false;
 		this.#brushPrev = null;
-		// Wait for any in-progress partial sync to finish
-		// while (this.lock) {
-		// 	await new Promise((resolve) => setTimeout(resolve, 10));
-		// }
 		// Only commit if there is anything left in the buffer
 		if (this.isCommitPending) await this.commitHistory();
 	}

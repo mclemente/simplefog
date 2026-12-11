@@ -12,7 +12,6 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 	constructor() {
 		super();
 		this.lock = false;
-		this.historyBuffer = [];
 		this.dragStart = { x: 0, y: 0 };
 		this.BRUSH_TYPES = {
 			ELLIPSE: 0,
@@ -22,6 +21,7 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		};
 		this._activeLevelId = null;
 		this.settings = game.settings.get("simplefog", "config");
+		this.fadeDuration = game.settings.get("simplefog", "fadeDuration");
 	}
 
 	#fades = [];
@@ -30,18 +30,16 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 
 	#onFadeTick = () => this.#fadeTick();
 
-	/** The ids of the history batches the mask holds, oldest first (see history.js). */
+	/** Array of brushes not yet applied to the mask.
+	 * @type {Object[]}
+	 * */
+	historyBuffer = [];
+
+	/**
+	 * Array of IDs of history batches that the mask.
+	 * @type {String[]}
+	 * */
 	#rendered = [];
-
-	/** How many history batches the mask holds. */
-	get pointer() {
-		return this.#rendered.length;
-	}
-
-	get historyKey() {
-		const levelId = this._activeLevelId ?? canvas.level?.id ?? null;
-		return levelId ? `levelHistory.${levelId}` : "history";
-	}
 
 	static get layerOptions() {
 		return foundry.utils.mergeObject(super.layerOptions, {
@@ -56,8 +54,18 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		return game.user.isGM ? canvas.dimensions.sceneRect : canvas.dimensions.rect;
 	}
 
+	get historyKey() {
+		const levelId = this._activeLevelId ?? canvas.level?.id ?? null;
+		return levelId ? `levelHistory.${levelId}` : "history";
+	}
+
 	get isCommitPending() {
 		return this.lock || this.historyBuffer.length > 0;
+	}
+
+	/** How many history batches the mask holds. */
+	get pointer() {
+		return this.#rendered.length;
 	}
 
 	/* -------------------------------------------- */
@@ -125,22 +133,25 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		return batches;
 	}
 
-	renderHistory({ record, fade = 0, full = false } = {}) {
-		record ??= canvas.scene?.getFlag("simplefog", this.historyKey);
+	/**
+	 * Renders the history stack to the mask.
+	 * @param fadeDuration {Number}        The duration of the fading animation.
+	 * @param redraw {Boolean}        Forces a full redraw of the mask.
+	*/
+	renderStack({ fadeDuration = 0, redraw = false } = {}) {
+		const history = canvas.scene?.getFlag("simplefog", this.historyKey);
 		if (!this.maskTexture) return;
-		const batches = this._historyBatches(record);
+		const batches = this._historyBatches(history);
 		const ids = batches.map((b) => b.id);
 		const drawn = this.#rendered;
-		const follows = !full && (drawn.length <= ids.length) && drawn.every((id, i) => id === ids[i]);
+		const follows = !redraw && (drawn.length <= ids.length) && drawn.every((id, i) => id === ids[i]);
 		const ops = batches.slice(follows ? drawn.length : 0).flatMap((b) => b.ops);
 		if (!follows) {
 			this.#dropFades();
 			this.setFill();
-			this.drawOps(ops);
-			// A stroke still being drawn stays on the mask until it is saved
-			this.drawOps(this.historyBuffer);
+			this.drawOps([...ops, ...this.historyBuffer]);
 		} else if (ops.length) {
-			if (fade > 0) this.fadeIn(ops, fade);
+			if (fadeDuration > 0) this.fadeIn(ops, fadeDuration);
 			else this.drawOps(ops);
 		}
 		this.#rendered = ids;
@@ -212,14 +223,21 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 
 	async _onUndoKey() {
 		const historyKey = this.historyKey;
-		const record = canvas.scene?.getFlag("simplefog", historyKey);
-		if (!record?.pointer || this.isCommitPending || this.op) return false;
+		const history = canvas.scene?.getFlag("simplefog", historyKey);
+		if (!history?.pointer || this.isCommitPending || this.op) return false;
 		this.lock = true;
-		const batches = this._historyBatches(record);
-		const latest = batches.at(-1);
-		let changes = {};
-		if (latest.id.startsWith("e")) changes = { [historyKey]: { pointer: batches.length - 1 } };
-		await canvas.scene.update({ flags: { simplefog: changes } });
+		const batches = this._historyBatches(history);
+		const previousPointer = batches.length - 1;
+		await canvas.scene.update({
+			flags: {
+				simplefog: {
+					[historyKey]: {
+						events: history.events.slice(0, previousPointer),
+						pointer: previousPointer
+					}
+				}
+			}
+		});
 		this.lock = false;
 		return true;
 	}
@@ -416,7 +434,7 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		this.sortableChildren = true;
 
 		// Render entire history stack
-		this.renderHistory({ full: true });
+		this.renderStack({ redraw: true });
 
 		// apply image overlay to fog layer after we renderStack to prevent revealing the map
 		const fogImageOverlayFilePath = this.getSetting("fogImageOverlayFilePath");

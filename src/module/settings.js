@@ -115,7 +115,8 @@ export function registerSettings() {
 			max: 3000,
 			step: 50,
 			integer: true
-		})
+		}),
+		onChange: (v) => canvas.simplefog.fadeDuration = v
 	});
 	game.settings.register("simplefog", "confirmFogDisable", {
 		name: "SIMPLEFOG.SETTINGS.confirmFogDisable.name",
