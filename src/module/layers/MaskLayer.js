@@ -119,28 +119,26 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 
 		const follows = !redraw && this.pointer <= pointer;
 		const ops = events.slice(follows ? this.pointer : 0, pointer).flat();
+
 		if (!follows) {
 			this.#dropFades();
 			this.setFill();
-			this.drawOps(ops);
-		} else if (ops.length) {
-			if (fadeDuration > 0) this.fadeIn(ops, fadeDuration);
-			else this.drawOps(ops);
+		}
+		if (ops.length) {
+			if (follows && fadeDuration > 0) {
+				this.fadeIn(ops, fadeDuration);
+			} else {
+				for (let i = 0; i < ops.length; i += this.REPLAY_CHUNK) {
+					const brushes = new PIXI.Container();
+					for (const op of ops.slice(i, i + this.REPLAY_CHUNK)) {
+						brushes.addChild(new BrushPreview(op));
+					}
+					this.composite(brushes);
+					brushes.destroy({ children: true });
+				}
+			}
 		}
 		this.pointer = pointer;
-	}
-
-	/**
-	 * Draw brush operations into the mask, in order, a chunk per render pass.
-	 * @param {object[]} ops
-	 */
-	drawOps(ops) {
-		for (let i = 0; i < ops.length; i += this.REPLAY_CHUNK) {
-			const brushes = new PIXI.Container();
-			for (const op of ops.slice(i, i + this.REPLAY_CHUNK)) brushes.addChild(new BrushPreview(op));
-			this.composite(brushes);
-			brushes.destroy({ children: true });
-		}
 	}
 
 	/**
@@ -266,11 +264,6 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 	/*  Fade							            */
 	/* -------------------------------------------- */
 
-	#maskSizedTexture() {
-		const { width, height } = canvas.dimensions;
-		return PIXI.RenderTexture.create({ width, height, resolution: this.maskTexture.baseTexture.resolution });
-	}
-
 	#renderInto(texture, displayObject, clear = false) {
 		const opt = { renderTexture: texture, clear, transform: null, skipUpdateTransform: false };
 		canvas.app.renderer.render(displayObject, opt);
@@ -290,12 +283,14 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 	 */
 	fadeIn(ops, duration) {
 		if (!ops.length) return;
+		const { width, height } = canvas.dimensions;
+		const textureConfig = { width, height, resolution: this.maskTexture.baseTexture.resolution };
 		if (!this.#fades.length) {
-			this.#fadeBase = this.#maskSizedTexture();
+			this.#fadeBase = PIXI.RenderTexture.create(textureConfig);
 			this.#drawTexture(this.#fadeBase, this.maskTexture, { clear: true });
 			canvas.app.ticker.add(this.#onFadeTick);
 		}
-		const texture = this.#maskSizedTexture();
+		const texture = PIXI.RenderTexture.create(textureConfig);
 		const brushes = new PIXI.Container();
 		for (const op of ops) brushes.addChild(new BrushPreview(op));
 		this.#renderInto(texture, brushes, true);
