@@ -226,18 +226,9 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		const history = canvas.scene?.getFlag("simplefog", historyKey);
 		if (!history?.pointer || this.isCommitPending || this.op) return false;
 		this.lock = true;
-		const batches = this._historyBatches(history);
-		const previousPointer = batches.length - 1;
-		await canvas.scene.update({
-			flags: {
-				simplefog: {
-					[historyKey]: {
-						events: history.events.slice(0, previousPointer),
-						pointer: previousPointer
-					}
-				}
-			}
-		});
+		history.events = history.events.slice(0, this.pointer - 1);
+		history.pointer = Math.max(0, this.pointer - 1);
+		await canvas.scene.setFlag("simplefog", historyKey, history);
 		this.lock = false;
 		return true;
 	}
