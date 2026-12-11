@@ -72,17 +72,14 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		if (pixels > 16000 ** 2) resolution = 0.25;
 		else if (pixels > 8000 ** 2) resolution = 0.5;
 		// Both dimensions may not exceed MAX_TEXTURE_SIZE
-		resolution = Math.min(resolution, MaskLayer.maxTextureSize() / Math.max(width, height));
+		const gl = canvas.app?.renderer?.gl;
+		const size = gl?.getParameter(gl.MAX_TEXTURE_SIZE);
+		const maxTextureSize = Number.isFinite(size) && (size > 0) ? size : 4096;
+
+		resolution = Math.min(resolution, maxTextureSize / Math.max(width, height));
 
 		// Create the mask elements
 		return PIXI.RenderTexture.create({ width, height, resolution });
-	}
-
-	/** The largest texture side this client's GPU supports. */
-	static maxTextureSize() {
-		const gl = canvas.app?.renderer?.gl;
-		const size = gl?.getParameter(gl.MAX_TEXTURE_SIZE);
-		return Number.isFinite(size) && (size > 0) ? size : 4096;
 	}
 
 	/**
@@ -165,11 +162,10 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 
 	/**
    * Resets the mask of the layer
-   * @param save {Boolean} If true, also resets the layer history
    */
-	async resetMask(save = true) {
+	async resetMask() {
 		this.setFill();
-		if (!save || this.lock) return;
+		if (this.lock) return;
 		this.lock = true;
 		await canvas.scene.update({
 			flags: {
