@@ -122,18 +122,9 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 			this.setFill();
 		}
 		if (ops.length) {
-			if (follows && fadeDuration > 0) {
-				this.fadeIn(ops, fadeDuration);
-			} else {
-				for (let i = 0; i < ops.length; i += this.REPLAY_CHUNK) {
-					const brushes = new PIXI.Container();
-					for (const op of ops.slice(i, i + this.REPLAY_CHUNK)) {
-						brushes.addChild(new BrushPreview(op));
-					}
-					this.composite(brushes);
-					brushes.destroy({ children: true });
-				}
-			}
+			if (follows && fadeDuration > 0) this.fadeIn(ops, fadeDuration);
+			else this.renderBrush(ops, false);
+
 		}
 		this.pointer = pointer;
 	}
@@ -209,14 +200,18 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 
 	/**
    * Gets a brush using the given parameters, renders it to mask and saves the event to history
-   * @param data {Object}       A collection of brush parameters
+   * @param data {Object|Object[]}       A collection of brush parameters
    * @param save {Boolean}      If true, will add the operation to the history buffer
    */
 	renderBrush(data, save = true) {
-		const brush = new BrushPreview(data);
-		this.composite(brush);
-		brush.destroy();
-		if (save) this.historyBuffer.push(data);
+		if (!Array.isArray(data)) data = [data];
+		const brushes = new PIXI.Container();
+		for (const brush of data) {
+			brushes.addChild(new BrushPreview(brush));
+		}
+		this.composite(brushes);
+		brushes.destroy({ children: true });
+		if (save) this.historyBuffer.push(...data);
 	}
 
 	/**
