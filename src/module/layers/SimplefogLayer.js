@@ -402,7 +402,6 @@ export default class SimplefogLayer extends MaskLayer {
 		if (newLevelId === this._activeLevelId) return;
 		if (this.isCommitPending) await this.commitHistory();
 		this._activeLevelId = newLevelId;
-		this.renderStack({ redraw: true });
 	}
 
 	/**
@@ -559,8 +558,7 @@ export default class SimplefogLayer extends MaskLayer {
 	}
 
 	/**
-	 * End the operation in progress: draw what a release draws (unless cancelled), then save what was drawn as
-	 * one batch. Safe to call when nothing is in progress, and when called again for the same release.
+	 * End the operation in progress and commit what was being drawn, unless cancelled.
 	 * @param {PIXI.FederatedPointerEvent|null} e
 	 * @param {object} [options]
 	 * @param {boolean} [options.cancel=false]   Draw nothing more: hide the shape being dragged
@@ -586,10 +584,8 @@ export default class SimplefogLayer extends MaskLayer {
 			default: // Do nothing
 				break;
 		}
-		// Reset operation
 		this.op = false;
 		this.#brushPrev = null;
-		// Only commit if there is anything left in the buffer
 		if (this.isCommitPending) await this.commitHistory();
 	}
 

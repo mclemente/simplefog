@@ -12,6 +12,8 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 	constructor() {
 		super();
 		this.lock = false;
+		this.historyBuffer = [];
+		this.pointer = 0;
 		this.dragStart = { x: 0, y: 0 };
 		this.BRUSH_TYPES = {
 			ELLIPSE: 0,
@@ -24,22 +26,14 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		this.fadeDuration = game.settings.get("simplefog", "fadeDuration");
 	}
 
+	/** How many brush operations go into the mask per render pass when a history is replayed. */
+	REPLAY_CHUNK = 500;
+
 	#fades = [];
 
 	#fadeBase = null;
 
 	#onFadeTick = () => this.#fadeTick();
-
-	/** Array of brushes not yet applied to the mask.
-	 * @type {Object[]}
-	 * */
-	historyBuffer = [];
-
-	/**
-	 * Array of IDs of history batches that the mask.
-	 * @type {String[]}
-	 * */
-	#rendered = [];
 
 	static get layerOptions() {
 		return foundry.utils.mergeObject(super.layerOptions, {
@@ -61,11 +55,6 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 
 	get isCommitPending() {
 		return this.lock || this.historyBuffer.length > 0;
-	}
-
-	/** How many history batches the mask holds. */
-	get pointer() {
-		return this.#rendered.length;
 	}
 
 	/* -------------------------------------------- */
@@ -118,43 +107,27 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 	/* -------------------------------------------- */
 
 	/**
-	 * The batches in force in a record, oldest first. Each has an id that names it for as long as it is saved,
-	 * so a renderer can tell a record that only grew from one that changed.
-	 * @param {object|undefined} record
-	 * @returns {{id: string, ops: object[]}[]}
-	 */
-	_historyBatches(record) {
-		if (!record) return [];
-		const batches = [];
-		const { events, pointer } = record;
-		for (let i = 0; i < pointer; i += 1) {
-			if (Array.isArray(events[i])) batches.push({ id: `e${i}`, ops: events[i] });
-		}
-		return batches;
-	}
-
-	/**
 	 * Renders the history stack to the mask.
 	 * @param fadeDuration {Number}        The duration of the fading animation.
 	 * @param redraw {Boolean}        Forces a full redraw of the mask.
-	*/
+	 */
 	renderStack({ fadeDuration = 0, redraw = false } = {}) {
 		const history = canvas.scene?.getFlag("simplefog", this.historyKey);
 		if (!this.maskTexture) return;
-		const batches = this._historyBatches(history);
-		const ids = batches.map((b) => b.id);
-		const drawn = this.#rendered;
-		const follows = !redraw && (drawn.length <= ids.length) && drawn.every((id, i) => id === ids[i]);
-		const ops = batches.slice(follows ? drawn.length : 0).flatMap((b) => b.ops);
+
+		const { events = [], pointer = 0 } = history ?? {};
+
+		const follows = !redraw && this.pointer <= pointer;
+		const ops = events.slice(follows ? this.pointer : 0, pointer).flat();
 		if (!follows) {
 			this.#dropFades();
 			this.setFill();
-			this.drawOps([...ops, ...this.historyBuffer]);
+			this.drawOps(ops);
 		} else if (ops.length) {
 			if (fadeDuration > 0) this.fadeIn(ops, fadeDuration);
 			else this.drawOps(ops);
 		}
-		this.#rendered = ids;
+		this.pointer = pointer;
 	}
 
 	/**
@@ -162,9 +135,9 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 	 * @param {object[]} ops
 	 */
 	drawOps(ops) {
-		for (let i = 0; i < ops.length; i += 500) {
+		for (let i = 0; i < ops.length; i += this.REPLAY_CHUNK) {
 			const brushes = new PIXI.Container();
-			for (const op of ops.slice(i, i + 500)) brushes.addChild(new BrushPreview(op));
+			for (const op of ops.slice(i, i + this.REPLAY_CHUNK)) brushes.addChild(new BrushPreview(op));
 			this.composite(brushes);
 			brushes.destroy({ children: true });
 		}
@@ -201,7 +174,6 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		if (!save || this.lock) return;
 		this.lock = true;
 		await canvas.scene.unsetFlag("simplefog", this.historyKey);
-		this.#rendered = [];
 		this.lock = false;
 	}
 
@@ -271,7 +243,6 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		this.maskTexture?.destroy(true);
 		this.maskTexture = null;
 		this.maskSprite = null;
-		this.#rendered = [];
 	}
 
 	/**
@@ -400,7 +371,7 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 
 	async _draw() {
 		this.#dropFades();
-		this.#rendered = [];
+		this.pointer = 0;
 		this.zIndex = game.settings.get("simplefog", "zIndex");
 		const imageAlpha = (game.user.isGM
 			? this.getSetting("fogImageOverlayGMAlpha")
