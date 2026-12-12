@@ -564,7 +564,15 @@ export default class SimplefogLayer extends MaskLayer {
 	 */
 	async _endOperation(e, { cancel = false } = {}) {
 		const p = this.getMousePosition(e);
+		let redraw = false;
 		switch (this.op) {
+			case "brush":
+			case "grid":
+				if (cancel) {
+					this.historyBuffer = [];
+					redraw = true;
+				}
+				break;
 			case "box":
 				if (cancel) this.clearActiveTool();
 				else this._pointerUpBox(p, e);
@@ -585,6 +593,7 @@ export default class SimplefogLayer extends MaskLayer {
 		this.op = false;
 		this.#brushPrev = null;
 		if (this.isCommitPending) await this.commitHistory();
+		else if (redraw) this.renderStack({ redraw });
 	}
 
 	_pointerMove(e) {
@@ -620,7 +629,7 @@ export default class SimplefogLayer extends MaskLayer {
 			if (!this.op) return this._pointerMove(e);
 			await this._endOperation(e);
 		} else if (e.data.button === 2) {
-			if (this.activeTool === "polygon" && this.#rightclick) {
+			if (this.activeTool === "polygon" && this.polygon.length && this.#rightclick) {
 				this.clearActiveTool();
 			}
 		}
