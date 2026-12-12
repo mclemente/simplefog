@@ -2,8 +2,9 @@ import { hexToWeb } from "../helpers.js";
 const { HandlebarsApplicationMixin, ApplicationV2 } = foundry.applications.api;
 
 export default class SimplefogConfig extends HandlebarsApplicationMixin(ApplicationV2) {
-	constructor(scene, options) {
-		super(options);
+	constructor(scene, options = {}) {
+		const id = scene ? `simplefog-scene-config-${scene.id}` : "simplefog-world-config";
+		super({ id, ...options });
 		this.scene = scene;
 	}
 
@@ -40,6 +41,15 @@ export default class SimplefogConfig extends HandlebarsApplicationMixin(Applicat
 		},
 	};
 
+	get title() {
+		const title = game.i18n.localize(this.options.window.title);
+		return this.scene ? `${title}: ${this.scene.name}` : title;
+	}
+
+	get _sceneIsViewed() {
+		return !!this.scene && canvas.ready && (canvas.scene === this.scene);
+	}
+
 	/* -------------------------------------------- */
 
 	/**
@@ -47,21 +57,23 @@ export default class SimplefogConfig extends HandlebarsApplicationMixin(Applicat
 	 * @return {Object}   The data provided to the template when rendering the form
 	 */
 	async _prepareContext() {
+		const config = game.settings.get("simplefog", "config");
+		const getSetting = (key) => (this.scene ? this.scene.getFlag("simplefog", key) : undefined) ?? config[key];
 		return {
 			fields: game.settings.settings.get("simplefog.config").type.fields,
-			gmColorAlpha: Math.round(canvas.simplefog.getSetting("gmColorAlpha")),
-			gmColorTint: hexToWeb(canvas.simplefog.getSetting("gmColorTint")),
-			playerColorTint: hexToWeb(canvas.simplefog.getSetting("playerColorTint")),
-			blurEnable: canvas.simplefog.getSetting("blurEnable"),
-			fogImageOverlayFilePath: canvas.simplefog.getSetting("fogImageOverlayFilePath"),
-			fogImageOverlayGMAlpha: Math.round(canvas.simplefog.getSetting("fogImageOverlayGMAlpha")),
-			fogImageOverlayPlayerAlpha: Math.round(canvas.simplefog.getSetting("fogImageOverlayPlayerAlpha")),
-			fogImageOverlayZIndex: canvas.simplefog.getSetting("fogImageOverlayZIndex"),
+			gmColorAlpha: Math.round(getSetting("gmColorAlpha")),
+			gmColorTint: hexToWeb(getSetting("gmColorTint")),
+			playerColorTint: hexToWeb(getSetting("playerColorTint")),
+			blurEnable: getSetting("blurEnable"),
+			fogImageOverlayFilePath: getSetting("fogImageOverlayFilePath"),
+			fogImageOverlayGMAlpha: Math.round(getSetting("fogImageOverlayGMAlpha")),
+			fogImageOverlayPlayerAlpha: Math.round(getSetting("fogImageOverlayPlayerAlpha")),
+			fogImageOverlayZIndex: getSetting("fogImageOverlayZIndex"),
 			buttons: [
 				{
 					type: "submit",
 					icon: "fas fa-save",
-					label: this.scene ? "Save" : "SIMPLEFOG.saveAsDef",
+					label: this.scene ? "SETTINGS.Save" : "SIMPLEFOG.saveAsDef",
 				},
 				{
 					type: "button",
@@ -82,28 +94,34 @@ export default class SimplefogConfig extends HandlebarsApplicationMixin(Applicat
 	static async handler(event, form, formData) {
 		const settings = foundry.utils.expandObject(formData.object).simplefog.config;
 		if (this.scene) {
+			// One update for the whole form: each Scene update redraws the canvas on every other client.
 			const defaultSettings = game.settings.get("simplefog", "config");
+			const saved = this.scene.flags.simplefog ?? {};
+			const flags = {};
 			for (const [key, val] of Object.entries(settings)) {
 				const isEqualToDefault = defaultSettings[key] === val || defaultSettings[key]?.css === val;
-				if (isEqualToDefault) await this.scene.unsetFlag("simplefog", key);
-				else await this.scene.setFlag("simplefog", key, val);
+				if (!isEqualToDefault) flags[key] = val;
+				else if (key in saved) flags[key] = _del;
 			}
+			if (foundry.utils.isEmpty(flags)) return;
+			await this.scene.update({ flags: { simplefog: flags } });
+			if (this._sceneIsViewed) await canvas.draw();
 		} else {
 			await game.settings.set("simplefog", "config", settings);
 		}
-
-		// Update sight layer
-		canvas.simplefog.updatePerception();
-		if (this.scene) await canvas.draw(this.scene);
 	}
 
 	static async #reset() {
 		if (this.scene) {
-			for (const key of Object.keys(canvas.simplefog.settings)) {
-				await this.scene.unsetFlag("simplefog", key);
+			const saved = this.scene.flags.simplefog ?? {};
+			const flags = {};
+			for (const key of Object.keys(game.settings.get("simplefog", "config"))) {
+				if (key in saved) flags[key] = _del;
 			}
-			canvas.simplefog.updatePerception();
-			if (this.scene) await canvas.draw(this.scene);
+			if (!foundry.utils.isEmpty(flags)) {
+				await this.scene.update({ flags: { simplefog: flags } });
+				if (this._sceneIsViewed) await canvas.draw();
+			}
 		} else {
 			await game.settings.set("simplefog", "config", undefined);
 		}

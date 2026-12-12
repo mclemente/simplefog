@@ -14,7 +14,6 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		this.lock = false;
 		this.historyBuffer = [];
 		this.pointer = 0;
-		this.gridLayout = {};
 		this.dragStart = { x: 0, y: 0 };
 		this.BRUSH_TYPES = {
 			ELLIPSE: 0,
@@ -24,17 +23,18 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		};
 		this._activeLevelId = null;
 		this.settings = game.settings.get("simplefog", "config");
+		this.fadeDuration = game.settings.get("simplefog", "fadeDuration");
 	}
 
-	getHistoryKey() {
-		const levelId = this._activeLevelId ?? canvas.level?.id ?? null;
-		return levelId ? `levelHistory.${levelId}` : "history";
-	}
+	#fades = [];
+
+	#fadeBase = null;
+
+	#onFadeTick = () => this.#fadeTick();
 
 	static get layerOptions() {
 		return foundry.utils.mergeObject(super.layerOptions, {
 			baseClass: MaskLayer,
-			zIndex: game.settings.get("simplefog", "zIndex"),
 		});
 	}
 
@@ -43,6 +43,11 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 	 */
 	get dimensions() {
 		return game.user.isGM ? canvas.dimensions.sceneRect : canvas.dimensions.rect;
+	}
+
+	get historyKey() {
+		const levelId = this._activeLevelId ?? canvas.level?.id ?? null;
+		return levelId ? `levelHistory.${levelId}` : "history";
 	}
 
 	get isCommitPending() {
@@ -63,6 +68,12 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		let resolution = 1.0;
 		if (pixels > 16000 ** 2) resolution = 0.25;
 		else if (pixels > 8000 ** 2) resolution = 0.5;
+		// Both dimensions may not exceed MAX_TEXTURE_SIZE
+		const gl = canvas.app?.renderer?.gl;
+		const size = gl?.getParameter(gl.MAX_TEXTURE_SIZE);
+		const maxTextureSize = Number.isFinite(size) && (size > 0) ? size : 4096;
+
+		resolution = Math.min(resolution, maxTextureSize / Math.max(width, height));
 
 		// Create the mask elements
 		return PIXI.RenderTexture.create({ width, height, resolution });
@@ -85,54 +96,33 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		return await game.user.setFlag("simplefog", name, value);
 	}
 
+	/* -------------------------------------------- */
+	/*  History							            */
+	/* -------------------------------------------- */
+
 	/**
-   * Renders the history stack to the mask
-   * @param history {Array}       A collection of history events
-   * @param start {Number}        The position in the history stack to begin rendering from
-   * @param start {Number}        The position in the history stack to stop rendering
-   */
-	renderStack({
-		history = canvas.scene.getFlag("simplefog", this.getHistoryKey()),
-		start = this.pointer,
-		stop = canvas.scene.getFlag("simplefog", `${this.getHistoryKey()}.pointer`),
-		isInit = false
-	}) {
-		if (!history || !Array.isArray(history.events)) history = { events: [], pointer: 0 };
-		// If history is blank, do nothing
-		if (history === undefined && !isInit) {
-			this.visible = game.settings.get("simplefog", "autoEnableSceneFog");
-			return;
-		}
-		// If history is zero, reset scene fog
-		if (history.events.length === 0) this.resetMask(false);
-		if (start === undefined) start = 0;
-		if (stop === undefined) stop = history.events.length;
-		// If pointer preceeds the stop, reset and start from 0
-		if (stop <= this.pointer) {
-			this.resetMask(false);
-			start = 0;
-		}
+	 * Renders the history stack to the mask.
+	 * @param fadeDuration {Number}        The duration of the fading animation.
+	 * @param redraw {Boolean}        Forces a full redraw of the mask.
+	 */
+	renderStack({ fadeDuration = 0, redraw = false } = {}) {
+		const history = canvas.scene?.getFlag("simplefog", this.historyKey);
+		if (!this.maskTexture) return;
 
-		// Render all ops starting from pointer
-		for (let i = start; i < stop; i += 1) {
-			for (let j = 0; j < history.events[i].length; j += 1) {
-				this.renderBrush(history.events[i][j], false);
-			}
-		}
-		// Update local pointer
-		this.pointer = stop;
-		// Prevent calling update when no lights loaded
-		if (!canvas.sight?.light?.los?.geometry) return;
-		// Update sight layer
-		this.updatePerception();
-	}
+		const { events = [], pointer = 0 } = history ?? {};
 
-	updatePerception() {
-		canvas.perception.update({
-			refreshLighting: true,
-			refreshVision: true,
-			refreshOcclusion: true
-		});
+		const follows = !redraw && this.pointer <= pointer;
+		const ops = events.slice(follows ? this.pointer : 0, pointer).flat();
+
+		if (!follows) {
+			this.#dropFades();
+			this.setFill();
+		}
+		if (ops.length) {
+			if (follows && fadeDuration > 0) this.fadeIn(ops, fadeDuration);
+			else this.renderBrush(ops, false);
+		}
+		this.pointer = pointer;
 	}
 
 	/**
@@ -140,18 +130,35 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
    */
 	async commitHistory() {
 		// Do nothing if no history to be committed, otherwise get history
-		if (this.historyBuffer.length === 0) return;
-		if (this.lock) return;
+		if (this.lock || this.historyBuffer.length === 0) return;
 		this.lock = true;
-		const historyKey = this.getHistoryKey();
+		const historyKey = this.historyKey;
 		const history = canvas.scene.getFlag("simplefog", historyKey) ?? { events: [], pointer: 0 };
 		history.events = history.events.slice(0, history.pointer);
 		// Push the new history buffer to the scene
 		history.events.push(this.historyBuffer);
 		history.pointer = history.events.length;
 		await canvas.scene.setFlag("simplefog", historyKey, history);
-		this.pointer = history.pointer;
 		this.historyBuffer = [];
+		this.lock = false;
+	}
+
+	/* -------------------------------------------- */
+	/*  Mask							            */
+	/* -------------------------------------------- */
+
+	/**
+   * Resets the mask of the layer
+   */
+	async resetMask() {
+		this.setFill();
+		if (this.lock) return;
+		this.lock = true;
+		await canvas.scene.update({
+			flags: {
+				simplefog: { [this.historyKey]: _del }
+			}
+		}, { resetMask: true });
 		this.lock = false;
 	}
 
@@ -159,25 +166,9 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
    * Resets the mask of the layer
    * @param save {Boolean} If true, also resets the layer history
    */
-	async resetMask(save = true) {
-		// Fill fog layer with solid
-		this.setFill();
-		// If save, also unset history and reset pointer
-		if (save) {
-			const historyKey = this.getHistoryKey();
-			await canvas.scene.setFlag("simplefog", historyKey, {
-				events: [],
-				pointer: 0,
-			});
-			this.pointer = 0;
-		}
-	}
-
-	/**
-   * Resets the mask of the layer
-   * @param save {Boolean} If true, also resets the layer history
-   */
 	async blankMask() {
+		if (this.lock) return;
+		this.lock = true;
 		await this.resetMask();
 		this.renderBrush({
 			shape: this.BRUSH_TYPES.BOX,
@@ -188,13 +179,14 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 	}
 
 	async _onUndoKey() {
-		// Grab existing history
-		const historyKey = this.getHistoryKey();
-		const history = canvas.scene.getFlag("simplefog", historyKey) ?? { events: [], pointer: 0 };
-		// Set new pointer & update history
+		const historyKey = this.historyKey;
+		const history = canvas.scene?.getFlag("simplefog", historyKey);
+		if (!history?.pointer || this.isCommitPending || this.op) return false;
+		this.lock = true;
+		history.events = history.events.slice(0, this.pointer - 1);
 		history.pointer = Math.max(0, this.pointer - 1);
 		await canvas.scene.setFlag("simplefog", historyKey, history);
-		this.pointer = history.pointer;
+		this.lock = false;
 		return true;
 	}
 
@@ -204,14 +196,18 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 
 	/**
    * Gets a brush using the given parameters, renders it to mask and saves the event to history
-   * @param data {Object}       A collection of brush parameters
+   * @param data {Object|Object[]}       A collection of brush parameters
    * @param save {Boolean}      If true, will add the operation to the history buffer
    */
 	renderBrush(data, save = true) {
-		const brush = new BrushPreview(data);
-		this.composite(brush);
-		brush.destroy();
-		if (save) this.historyBuffer.push(data);
+		if (!Array.isArray(data)) data = [data];
+		const brushes = new PIXI.Container();
+		for (const brush of data) {
+			brushes.addChild(new BrushPreview(brush));
+		}
+		this.composite(brushes);
+		brushes.destroy({ children: true });
+		if (save) this.historyBuffer.push(...data);
 	}
 
 	/**
@@ -219,6 +215,8 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
    * @param data {Object}       PIXI Object to be used as brush
    */
 	composite(brush) {
+		if (!this.maskTexture) return;
+		this.finishFades();
 		const opt = {
 			renderTexture: this.maskTexture,
 			clear: false,
@@ -226,6 +224,14 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 			skipUpdateTransform: false
 		};
 		canvas.app.renderer.render(brush, opt);
+	}
+
+	async _tearDown(options) {
+		this.#dropFades();
+		await super._tearDown(options);
+		this.maskTexture?.destroy(true);
+		this.maskTexture = null;
+		this.maskSprite = null;
 	}
 
 	/**
@@ -241,6 +247,105 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		fill.destroy();
 	}
 
+	/* -------------------------------------------- */
+	/*  Fade							            */
+	/* -------------------------------------------- */
+
+	#renderInto(texture, displayObject, clear = false) {
+		const opt = { renderTexture: texture, clear, transform: null, skipUpdateTransform: false };
+		canvas.app.renderer.render(displayObject, opt);
+	}
+
+	#drawTexture(target, texture, { alpha = 1, clear = false } = {}) {
+		const sprite = new PIXI.Sprite(texture);
+		sprite.alpha = alpha;
+		this.#renderInto(target, sprite, clear);
+		sprite.destroy();
+	}
+
+	/**
+	 * Fade brush operations into the mask over `duration` ms, instead of drawing them at once.
+	 * @param {object[]} ops       Brush operations, in order
+	 * @param {number} duration    Milliseconds
+	 */
+	fadeIn(ops, duration) {
+		if (!ops.length) return;
+		const { width, height } = canvas.dimensions;
+		const textureConfig = { width, height, resolution: this.maskTexture.baseTexture.resolution };
+		if (!this.#fades.length) {
+			this.#fadeBase = PIXI.RenderTexture.create(textureConfig);
+			this.#drawTexture(this.#fadeBase, this.maskTexture, { clear: true });
+			canvas.app.ticker.add(this.#onFadeTick);
+		}
+		const texture = PIXI.RenderTexture.create(textureConfig);
+		const brushes = new PIXI.Container();
+		for (const op of ops) brushes.addChild(new BrushPreview(op));
+		this.#renderInto(texture, brushes, true);
+		brushes.destroy({ children: true });
+		this.#fades.push({ texture, start: performance.now(), duration });
+		this.#fadeTick();
+	}
+
+	/** End every fade now: the mask becomes what they fade to. */
+	finishFades() {
+		if (!this.#fades.length) return;
+		for (const f of this.#fades) f.start = -Infinity;
+		this.#fadeTick();
+	}
+
+	#fadeTick() {
+		const now = performance.now();
+		// Changes that have ended go into the base
+		while (this.#fades.length && ((now - this.#fades[0].start) >= this.#fades[0].duration)) {
+			const done = this.#fades.shift();
+			this.#drawTexture(this.#fadeBase, done.texture);
+			done.texture.destroy(true);
+		}
+		this.#drawTexture(this.maskTexture, this.#fadeBase, { clear: true });
+		for (const f of this.#fades) {
+			const alpha = Math.min(1, Math.max(0, (now - f.start) / f.duration));
+			this.#drawTexture(this.maskTexture, f.texture, { alpha });
+		}
+		if (!this.#fades.length) this.#dropFades();
+	}
+
+	/** Forget every fade without drawing anything (the mask is being replaced). */
+	#dropFades() {
+		canvas.app.ticker.remove(this.#onFadeTick);
+		for (const f of this.#fades) f.texture.destroy(true);
+		this.#fades = [];
+		this.#fadeBase?.destroy(true);
+		this.#fadeBase = null;
+	}
+
+	/* -------------------------------------------- */
+	/*  Drawing							            */
+	/* -------------------------------------------- */
+
+	/**
+	 * A player's fog over the Scene's padding (the margin core adds around the map), drawn whatever the mask holds.
+	 * Core shades the padding and outlines the map just outside its edge; a reveal that runs past the map's edge
+	 * (a brush, a box) would uncover both, which on a light fog reads as a grey line with a soft shadow. The saved
+	 * history is left as it is. A Gamemaster's fog covers only the map, so a GM gets none.
+	 * @returns {PIXI.Graphics|null}
+	 */
+	#drawPaddingFog() {
+		if (game.user.isGM) return null;
+		const { rect, sceneRect: s } = canvas.dimensions;
+		if ((s.width >= rect.width) && (s.height >= rect.height)) return null;
+		const fog = new PIXI.Graphics();
+		fog.beginFill(0xffffff);
+		fog.drawRect(rect.x, rect.y, rect.width, s.y - rect.y);
+		fog.drawRect(rect.x, s.bottom, rect.width, rect.bottom - s.bottom);
+		fog.drawRect(rect.x, s.y, s.x - rect.x, s.height);
+		fog.drawRect(s.right, s.y, rect.right - s.right, s.height);
+		fog.endFill();
+		fog.tint = this.fogColorLayer.tint;
+		fog.alpha = this.fogColorLayer.alpha;
+		fog.zIndex = 7000;
+		return fog;
+	}
+
 	/**
    * Toggles visibility of primary layer
    */
@@ -248,16 +353,12 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		const v = canvas.scene.getFlag("simplefog", "visible") ?? false;
 		this.visible = !v;
 		await canvas.scene.setFlag("simplefog", "visible", !v);
-
-		// If first time, set autofog to opposite so it doesn't reapply it.
-		let history = canvas.scene.getFlag("simplefog", this.getHistoryKey());
-
-		if (history === undefined) {
-			await canvas.scene.setFlag("simplefog", "autoFog", !v);
-		}
 	}
 
 	async _draw() {
+		this.#dropFades();
+		this.pointer = 0;
+		this.zIndex = game.settings.get("simplefog", "zIndex");
 		const imageAlpha = (game.user.isGM
 			? this.getSetting("fogImageOverlayGMAlpha")
 			: this.getSetting("fogImageOverlayPlayerAlpha")
@@ -275,13 +376,13 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 
 		// The layer is the primary sprite to be displayed
 		this.fogColorLayer = new FogColorLayer(this.dimensions);
-		this.setFill();
+		this.paddingFog = this.#drawPaddingFog();
 
 		// Allow zIndex prop to function for items on this layer
 		this.sortableChildren = true;
 
 		// Render entire history stack
-		this.renderStack({ start: 0, isInit: true });
+		this.renderStack({ redraw: true });
 
 		// apply image overlay to fog layer after we renderStack to prevent revealing the map
 		const fogImageOverlayFilePath = this.getSetting("fogImageOverlayFilePath");
@@ -298,5 +399,6 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		this.addChild(this.fogImageOverlayLayer);
 		this.addChild(this.fogColorLayer);
 		this.addChild(this.fogColorLayer.mask);
+		if (this.paddingFog) this.addChild(this.paddingFog);
 	}
 }

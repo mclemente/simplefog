@@ -32,6 +32,7 @@ module.exports = defineConfig([{
 			Color: false,
 			InteractionLayer: false,
 			PointSourcePolygon: false,
+			_del: false,
 			_loc: false
 		},
 	},
@@ -262,7 +263,7 @@ module.exports = defineConfig([{
 		"spaced-comment": "warn",
 	},
 
-	ignores: ["gulpfile.js", ".eslintrc.js", ".prettierrc.js", "dist", "jsconfig.json"],
+	ignores: ["gulpfile.js", ".eslintrc.js", ".prettierrc.js", "dist/**", "jsconfig.json"],
 }, {
 	files: ["./*.js", "./*.cjs", "./*.mjs"],
 

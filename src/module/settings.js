@@ -1,5 +1,4 @@
 import SimplefogConfig from "./apps/SimplefogConfig.js";
-import { percentToHex } from "./helpers.js";
 
 export function registerSettings() {
 	const { BooleanField, ColorField, FilePathField, NumberField, SchemaField } = foundry.data.fields;
@@ -48,6 +47,7 @@ export function registerSettings() {
 				categories: ["IMAGE", "VIDEO"],
 				initial: "",
 				required: false,
+				blank: true,
 				label: "SIMPLEFOG.fogImageOverlay",
 				hint: "SIMPLEFOG.fogImageOverlayNotes",
 			}),
@@ -83,10 +83,14 @@ export function registerSettings() {
 				label: "SIMPLEFOG.fogImageOverlayZIndex"
 			})
 		}),
-		onChange: (v) => canvas.simplefog.settings = v
+		onChange: (v) => {
+			if (!canvas.simplefog) return;
+			canvas.simplefog.settings = v;
+			if (canvas.ready) canvas.draw();
+		}
 	});
 	game.settings.register("simplefog", "brushOpacity", {
-		scope: "world",
+		scope: "user",
 		config: false,
 		type: new NumberField({
 			required: true,
@@ -96,8 +100,23 @@ export function registerSettings() {
 			max: 100,
 			step: 1,
 			integer: true
+		})
+	});
+	game.settings.register("simplefog", "fadeDuration", {
+		name: "SIMPLEFOG.SETTINGS.fadeDuration.name",
+		hint: "SIMPLEFOG.SETTINGS.fadeDuration.hint",
+		scope: "world",
+		config: true,
+		type: new NumberField({
+			required: true,
+			nullable: false,
+			initial: 500,
+			min: 0,
+			max: 3000,
+			step: 50,
+			integer: true
 		}),
-		onChange: (v) => canvas.simplefog.brushOpacity = percentToHex(v)
+		onChange: (v) => canvas.simplefog.fadeDuration = v
 	});
 	game.settings.register("simplefog", "confirmFogDisable", {
 		name: "SIMPLEFOG.SETTINGS.confirmFogDisable.name",

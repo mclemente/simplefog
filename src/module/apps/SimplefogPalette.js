@@ -47,7 +47,7 @@ export default class SimplefogPalette extends BrushControls {
 	}
 
 	static #onClosePalette() {
-		return ui.controls.activate({ toggles: { togglePalette: false } });
+		return ui.controls.activate({ toggles: { togglePalette2: false } });
 	}
 
 	#renderInlineHints() {

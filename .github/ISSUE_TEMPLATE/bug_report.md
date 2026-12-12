@@ -9,13 +9,12 @@ assignees: ''
 
 **Module Version:** v0.0.0
 
-**Before open any issue**
+**Before opening an issue**
 
-1) Enable the module setting _"Enable debugging"_
-2) Click F12 go to the _console_ tab 
-3) make the test you want and replicate the error
-4) Go to the tab console open on point 2) and just right click and click 'Save as' and 'Save' or send a screenshot of the exception on the console.
-5) Attach the text file on the github issue with all the logs related tot he module, or send a screenshot of the messages on the console.
+1) Press F12 and go to the _Console_ tab.
+2) Do what makes the problem happen.
+3) Right-click in the console and choose 'Save as', or take a screenshot of the errors there.
+4) Attach the file or the screenshot to the issue.
 
 **Describe the bug**
 A clear and concise description of what the bug is.
