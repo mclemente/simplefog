@@ -81,9 +81,9 @@ export default class SimplefogLayer extends MaskLayer {
 	/**
 	 * Sets if an operation is currently happening.
 	 * Has some special cases for features that draw when pointerup event is triggered.
-	 * @type {Boolean|"box"|"ellipse"|"grid"|"room"}
+	 * @type {"box"|"ellipse"|"grid"|"polygon"|"room"|null}
 	 * */
-	op = false;
+	op = null;
 
 	roomExpand = false;
 
@@ -473,10 +473,6 @@ export default class SimplefogLayer extends MaskLayer {
 		this.polygonHandle.visible = false;
 		this.genericPointer.visible = false;
 		this.polygon = [];
-		// Cancel op flag only if not in a brush operation
-		if (this.activeTool !== "brush") {
-			this.op = false;
-		}
 		if (this.activeTool === "room") {
 			canvas.walls.objects.visible = false;
 			canvas.walls.placeables.forEach((l) => l.renderFlags.set({ refreshState: true }));
@@ -488,8 +484,7 @@ export default class SimplefogLayer extends MaskLayer {
 		if (this.isCommitPending) return;
 		const p = this.getMousePosition(e);
 		if (!canvas.dimensions.sceneRect.contains(p.x, p.y)) return;
-		if (!["polygon", "room"].includes(this.activeTool)) this.op = this.activeTool;
-		else this.op = true;
+		this.op = this.activeTool;
 		// Check active tool
 		switch (this.activeTool) {
 			case "brush":
@@ -523,7 +518,6 @@ export default class SimplefogLayer extends MaskLayer {
 		if (!canvas.dimensions.sceneRect.contains(p.x, p.y)) return;
 		switch (this.activeTool) {
 			case "polygon":
-				this.op = true;
 				this._pointerDown2Polygon(p);
 				break;
 			default:
@@ -585,12 +579,12 @@ export default class SimplefogLayer extends MaskLayer {
 				if (cancel) {
 					this.polygonPreview.clear();
 					this.polygonPreview.visible = false;
-				} else this._pointerUpRoom(p, e);
+				} else if (!this.roomExpand) this._pointerUpRoom(p, e);
 				break;
 			default: // Do nothing
 				break;
 		}
-		this.op = false;
+		this.op = null;
 		this.#brushPrev = null;
 		if (this.isCommitPending) await this.commitHistory();
 		else if (redraw) this.renderStack({ redraw });
