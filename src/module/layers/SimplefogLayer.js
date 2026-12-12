@@ -24,7 +24,20 @@ export default class SimplefogLayer extends MaskLayer {
 		};
 
 		// React to changes to current scene
-		Hooks.on("updateScene", this._updateScene.bind(this));
+		Hooks.on("updateScene", (scene, changed, data, userId) => {
+			// Check if update applies to current viewed scene
+			if (!scene._view) return;
+			if (foundry.utils.hasProperty(changed, `flags.simplefog.${this.historyKey}`)) {
+				const fadeDuration = userId === game.user.id ? 0 : this.fadeDuration;
+				this.renderStack({ fadeDuration, redraw: !!data.resetMask });
+			} else if (game.user.id !== userId && foundry.utils.hasProperty(changed, "flags.simplefog")) {
+				canvas.draw()
+			}
+			if (game.user.isGM && this.activeTool === "grid" && (changed.grid?.size || changed.grid?.type)) {
+				this._initGrid();
+				this._pointerMoveGrid(this.#lastPosition);
+			}
+		});
 		Hooks.on("canvasReady", () => {
 			this._onCanvasLevelChange(canvas.level?.id ?? null);
 		});
@@ -379,24 +392,6 @@ export default class SimplefogLayer extends MaskLayer {
 	/* -------------------------------------------- */
 	/*  Event Listeners and Handlers                */
 	/* -------------------------------------------- */
-
-	/**
-   * React to updates of canvas.scene flags
-   */
-	_updateScene(scene, changed, data, userId) {
-		// Check if update applies to current viewed scene
-		if (!scene._view) return;
-		if (foundry.utils.hasProperty(changed, `flags.simplefog.${this.historyKey}`)) {
-			const fadeDuration = userId === game.user.id ? 0 : this.fadeDuration;
-			this.renderStack({ fadeDuration, redraw: !!data.resetMask });
-		} else if (
-			game.user.isGM
-			&& this.activeTool === "grid"
-			&& (changed.grid?.size || changed.grid?.type)
-		) {
-			this._initGrid();
-		}
-	}
 
 	async _onCanvasLevelChange(newLevelId) {
 		if (newLevelId === this._activeLevelId) return;
