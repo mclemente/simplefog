@@ -564,7 +564,6 @@ export default class SimplefogLayer extends MaskLayer {
 	 * @param {boolean} [options.cancel=false]   Draw nothing more: hide the shape being dragged
 	 */
 	async _endOperation(e, { cancel = false } = {}) {
-		// Translate click to canvas position
 		const p = this.getMousePosition(e);
 		switch (this.op) {
 			case "box":
@@ -633,49 +632,8 @@ export default class SimplefogLayer extends MaskLayer {
 	/* -------------------------------------------- */
 
 	_pointerDownBrush(p) {
-		this.#brushPrev = { x: p.x, y: p.y };
-		this.#stampBrush(this.#brushPrev);
-	}
-
-	_pointerMoveBrush(p) {
-		if (!canvas.dimensions.sceneRect.contains(p.x, p.y)) {
-			this.ellipsePreview.visible = false;
-			return;
-		}
-		this.ellipsePreview.visible = true;
-		const size = this.brushSize;
-		this.ellipsePreview.width = size * 2;
-		this.ellipsePreview.height = size * 2;
-		this.ellipsePreview.x = p.x;
-		this.ellipsePreview.y = p.y;
-		// If drag operation has started
-		if (this.op) {
-			const confirmed = this._renderBrushLine(this.#brushPrev, p);
-			if (confirmed) this.#brushPrev = { x: p.x, y: p.y };
-		}
-	}
-
-	/**
-	 * Dabs from the last one towards the pointer, a step apart, not counting the one already at `prev`.
-	 * @param {{x: number, y: number}} prev
-	 * @param {{x: number, y: number}} current
-	 * @returns {Boolean}
-	 */
-	_renderBrushLine(prev, current) {
-		const dx = current.x - prev.x;
-		const dy = current.y - prev.y;
-		const distance = Math.hypot(dx, dy);
-		const step = Math.max(this.brushSize * 0.5, 4);
-		if (distance < step) return false;
-		const count = Math.max(1, Math.ceil(distance / step));
-		for (let i = 0; i <= count; i += 1) {
-			const t = i / count;
-			this.#stampBrush({ x: prev.x + (dx * t), y: prev.y + (dy * t) });
-		}
-		return true;
-	}
-
-	#stampBrush({ x, y }) {
+		const { x, y } = p;
+		this.#brushPrev = { x, y };
 		this.renderBrush({
 			shape: this.BRUSH_TYPES.ELLIPSE,
 			x: Math.round(x),
@@ -684,6 +642,47 @@ export default class SimplefogLayer extends MaskLayer {
 			width: this.brushSize,
 			height: this.brushSize,
 		});
+	}
+
+	_pointerMoveBrush(p) {
+		if (!canvas.dimensions.sceneRect.contains(p.x, p.y)) {
+			this.ellipsePreview.visible = false;
+			return;
+		}
+
+		this.ellipsePreview.visible = true;
+		const size = this.brushSize;
+		this.ellipsePreview.width = size * 2;
+		this.ellipsePreview.height = size * 2;
+		this.ellipsePreview.x = p.x;
+		this.ellipsePreview.y = p.y;
+
+		if (!this.op) return;
+
+		const prev = this.#brushPrev;
+		const dx = p.x - prev.x;
+		const dy = p.y - prev.y;
+		const distance = Math.hypot(dx, dy);
+		const step = Math.max(size * 0.5, 4);
+
+		if (distance < step) return;
+
+		const count = Math.max(1, Math.ceil(distance / step));
+		const ops = [];
+		const brushData = {
+			shape: this.BRUSH_TYPES.ELLIPSE,
+			fill: this.brushOpacity,
+			width: size,
+			height: size,
+		};
+
+		for (let i = 0; i <= count; i += 1) {
+			const t = i / count;
+			ops.push({ ...brushData, x: prev.x + (dx * t), y: prev.y + (dy * t) });
+		}
+		this.renderBrush(ops);
+
+		this.#brushPrev = { x: p.x, y: p.y };
 	}
 
 	/* -------------------------------------------- */
@@ -955,22 +954,19 @@ export default class SimplefogLayer extends MaskLayer {
 		const cell = `${offset.i},${offset.j}`;
 		if (this.dupes.has(cell)) return;
 		this.dupes.add(cell);
-		if (canvas.grid.isSquare) {
-			this.renderBrush({
+		const brush = canvas.grid.isSquare
+			? {
 				shape: this.BRUSH_TYPES.BOX,
 				x,
 				y,
 				width: canvas.grid.size,
 				height: canvas.grid.size,
-				fill: this.brushOpacity,
-			});
-		} else {
-			this.renderBrush({
+			}
+			: {
 				shape: this.BRUSH_TYPES.POLYGON,
-				vertices: canvas.grid.getVertices(offset).flatMap((v) => [v.x, v.y]),
-				fill: this.brushOpacity,
-			});
-		}
+				vertices: canvas.grid.getVertices(offset).flatMap(({ x, y }) => [x, y]),
+			};
+		this.renderBrush({ ...brush, fill: this.brushOpacity });
 	}
 
 	/*
