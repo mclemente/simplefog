@@ -918,6 +918,7 @@ export default class SimplefogLayer extends MaskLayer {
 			this.polygonPreview.visible = false;
 			return;
 		}
+		this.genericPointer.visible = false;
 		this.polygonPreview.visible = true;
 		this.polygonPreview.clear();
 		this.polygonPreview.beginFill(0xffffff);
