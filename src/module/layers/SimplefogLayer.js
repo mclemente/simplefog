@@ -31,7 +31,7 @@ export default class SimplefogLayer extends MaskLayer {
 				const fadeDuration = userId === game.user.id ? 0 : this.fadeDuration;
 				this.renderStack({ fadeDuration, redraw: !!data.resetMask });
 			} else if (game.user.id !== userId && foundry.utils.hasProperty(changed, "flags.simplefog")) {
-				canvas.draw()
+				canvas.draw();
 			}
 			if (game.user.isGM && this.activeTool === "grid" && (changed.grid?.size || changed.grid?.type)) {
 				this._initGrid();
