@@ -534,10 +534,14 @@ export default class SimplefogLayer extends MaskLayer {
 
 	_onClickRight(e) {
 		if (this.isCommitPending) return;
-		// Todo: Not sure why this doesnt trigger when drawing ellipse & box
-		if (["box", "ellipse"].includes(this.activeTool)) {
-			this.clearActiveTool();
-		} else if (this.activeTool === "polygon") this.#rightclick = true;
+		switch (this.activeTool) {
+			case "polygon":
+				// Don't cancel immediately to not conflict with core's right-click hover feature
+				this.#rightclick = true;
+				break;
+			default:
+				break;
+		}
 	}
 
 	/**
@@ -562,11 +566,11 @@ export default class SimplefogLayer extends MaskLayer {
 		const p = this.getMousePosition(e);
 		switch (this.op) {
 			case "box":
-				if (cancel) this.boxPreview.visible = false;
+				if (cancel) this.clearActiveTool();
 				else this._pointerUpBox(p, e);
 				break;
 			case "ellipse":
-				if (cancel) this.ellipsePreview.visible = false;
+				if (cancel) this.clearActiveTool();
 				else this._pointerUpEllipse(p, e);
 				break;
 			case "room":
@@ -613,7 +617,7 @@ export default class SimplefogLayer extends MaskLayer {
 
 	async _pointerUp(e) {
 		if (e.data.button === 0) {
-			if (!this.op) return;
+			if (!this.op) return this._pointerMove(e);
 			await this._endOperation(e);
 		} else if (e.data.button === 2) {
 			if (this.activeTool === "polygon" && this.#rightclick) {
