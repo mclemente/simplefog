@@ -26,9 +26,6 @@ export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 		this.fadeDuration = game.settings.get("simplefog", "fadeDuration");
 	}
 
-	/** How many brush operations go into the mask per render pass when a history is replayed. */
-	REPLAY_CHUNK = 500;
-
 	#fades = [];
 
 	#fadeBase = null;
