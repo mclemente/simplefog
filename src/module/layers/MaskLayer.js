@@ -5,8 +5,8 @@
  * and replaying the mask / undo etc.
  */
 
-import BrushPreview from "./BrushPreview.js";
-import FogColorLayer from "./FogColorLayer.js";
+import BrushPreview from "../pixi/BrushPreview.js";
+import FogColorLayer from "../pixi/FogColorLayer.js";
 
 export default class MaskLayer extends foundry.canvas.layers.InteractionLayer {
 	constructor() {

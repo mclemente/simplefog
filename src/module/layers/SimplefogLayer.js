@@ -7,7 +7,7 @@ import SimplefogConfig from "../apps/SimplefogConfig.js";
 import SimplefogPalette from "../apps/SimplefogPalette.js";
 import { CWSPNoDoors } from "../ClockwiseSweep.js";
 import { hexObjsToArr, hexToPercent, percentToHex } from "../helpers.js";
-import BrushPreview from "./BrushPreview.js";
+import BrushPreview from "../pixi/BrushPreview.js";
 import MaskLayer from "./MaskLayer.js";
 
 export default class SimplefogLayer extends MaskLayer {
