@@ -1,7 +1,7 @@
 export default class BrushPreview extends PIXI.Graphics {
 	/**
 	 * Creates a PIXI graphic using the given brush parameters
-	 * @param data {Object}       A collection of brush parameters
+	 * @param {PIXI.GraphicsGeometry} data       A collection of brush parameters
 	 *
 	 * @example
 	 * const myBrush = new BrushPreview({
