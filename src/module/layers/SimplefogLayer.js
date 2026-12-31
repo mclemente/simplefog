@@ -1163,14 +1163,13 @@ export default class SimplefogLayer extends foundry.canvas.layers.InteractionLay
 	 */
 	async blankMask() {
 		if (this.lock) return;
-		this.lock = true;
 		await this.resetMask();
 		this.renderBrush({
 			shape: this.BRUSH_TYPES.BOX,
 			fill: 0x000000,
 			...this.dimensions
 		});
-		this.commitHistory();
+		await this.commitHistory();
 	}
 
 	async _onUndoKey() {
